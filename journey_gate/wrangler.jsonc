@@ -11,6 +11,7 @@
     "not_found_handling": "404-page",
     "run_worker_first": ["/api/*"]
   },
-  // No database_id: wrangler creates the D1 database on the first deploy.
-  "d1_databases": [{ "binding": "DB", "database_name": "journey-gate" }]
+  "d1_databases": [
+    { "binding": "DB", "database_name": "journey-gate", "database_id": "8aaf0b3b-92f1-4553-bfdf-dd39d4716b26" }
+  ]
 }

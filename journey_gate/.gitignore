@@ -55,3 +55,6 @@ app.*.map.json
 .dev.vars
 .wrangler/
 node_modules/
+
+# The download link on the site serves this file, so it is committed.
+!/site/download/journey-gate.apk
