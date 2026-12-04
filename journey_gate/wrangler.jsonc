@@ -1,10 +1,16 @@
-// Cloudflare Worker that serves the prebuilt web app in ./site.
-// Deploy with: npx wrangler deploy
+// Cloudflare Worker: serves the prebuilt site in ./site and the booking API in
+// ./src/worker.js. Deploy with: npx wrangler deploy
+// The admin password is a secret: npx wrangler secret put ADMIN_PASSWORD
 {
   "name": "journey-gate",
+  "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./site",
-    "not_found_handling": "404-page"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  // No database_id: wrangler creates the D1 database on the first deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "journey-gate" }]
 }

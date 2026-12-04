@@ -51,3 +51,7 @@ app.*.map.json
 /journey-gate-web.zip
 /*.apk
 /journey-gate-site.zip
+
+.dev.vars
+.wrangler/
+node_modules/

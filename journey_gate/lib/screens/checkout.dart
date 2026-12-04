@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/api.dart';
 import '../core/app.dart';
 import '../main.dart';
 import '../widgets/common.dart';
@@ -67,6 +68,8 @@ class PaymentPage extends StatefulWidget {
 class _PaymentPageState extends State<PaymentPage> {
   PayMethod method = _online.first;
   final code = TextEditingController();
+  final name = TextEditingController(text: app.userName);
+  final phone = TextEditingController(text: app.userPhone);
   int discount = 0;
   bool busy = false;
 
@@ -76,28 +79,43 @@ class _PaymentPageState extends State<PaymentPage> {
   @override
   void dispose() {
     code.dispose();
+    name.dispose();
+    phone.dispose();
     super.dispose();
   }
 
-  void _apply() {
+  Future<void> _apply() async {
     FocusScope.of(context).unfocus();
-    // Demo code until a real promotions service is connected.
-    final ok = code.text.trim().toUpperCase() == 'GATE10';
+    final entered = code.text.trim().toUpperCase();
+    // Codes are managed in the admin panel; offline, only the launch code works.
+    final pct =
+        await Api.discount(entered) ?? (entered == 'GATE10' ? 10 : 0);
+    if (!mounted) return;
     setState(() => discount =
-        ok ? (widget.order.amount * .1 / 1000).round() * 1000 : 0);
+        (widget.order.amount * pct / 100 / 1000).round() * 1000);
     toast(
         context,
-        ok
-            ? t('تم تطبيق خصم 10%', '10% discount applied')
+        pct > 0
+            ? t('تم تطبيق خصم $pct%', '$pct% discount applied')
             : t('رمز الخصم غير صالح', 'Invalid discount code'));
   }
 
   Future<void> _pay() async {
+    final n = name.text.trim(), p = phone.text.trim();
+    if (n.length < 2 || p.replaceAll(RegExp(r'\D'), '').length < 10) {
+      toast(
+          context,
+          t('أدخل اسمك ورقم هاتفك حتى نتواصل معك لتأكيد الحجز',
+              'Enter your name and phone so we can confirm the booking'));
+      return;
+    }
+    app.userName = n;
+    app.userPhone = p;
     setState(() => busy = true);
     await Future.delayed(const Duration(milliseconds: 1100));
     if (!mounted) return;
     final o = widget.order;
-    final r = Random();
+    final r = Random.secure();
     final ref =
         'JG${List.generate(6, (_) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[r.nextInt(32)]).join()}';
     final b = Booking(
@@ -108,7 +126,10 @@ class _PaymentPageState extends State<PaymentPage> {
         date: o.date,
         amount: total,
         method: method.name,
-        lines: o.lines);
+        lines: o.lines,
+        key: List.generate(
+                32, (_) => r.nextInt(16).toRadixString(16))
+            .join());
     app.addBooking(b);
     Navigator.pushAndRemoveUntil(
         context,
@@ -145,6 +166,33 @@ class _PaymentPageState extends State<PaymentPage> {
                             fontSize: 12.5)),
                   ]),
             ),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        AppCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.person_outline_rounded, size: 20, color: C.navy),
+              const SizedBox(width: 8),
+              Text(t('بيانات التواصل', 'Contact details'),
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w800)),
+            ]),
+            const SizedBox(height: 10),
+            TextField(
+                controller: name,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                    hintText: t('الاسم الكامل', 'Full name'), isDense: true)),
+            const SizedBox(height: 8),
+            TextField(
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                textDirection: TextDirection.ltr,
+                textAlign: app.isAr ? TextAlign.right : TextAlign.left,
+                decoration: InputDecoration(
+                    hintText: t('رقم الهاتف (واتساب)', 'Phone (WhatsApp)'),
+                    isDense: true)),
           ]),
         ),
         const SizedBox(height: 12),

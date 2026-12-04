@@ -13,6 +13,7 @@ final shellTab = ValueNotifier<int>(0);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await app.load();
+  app.sync();
   runApp(const JourneyGateApp());
 }
 

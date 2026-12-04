@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api.dart';
+
 /// Brand palette taken from the Journey Gate logo.
 class C {
   static const navy = Color(0xFF1D3F65);
@@ -19,11 +21,14 @@ class C {
   static const red = Color(0xFFC0473F);
 }
 
-/// Contact details of the agency. Replace with the real ones.
+/// Contact details of the agency. The admin panel overrides them; these are
+/// the values used until the server has been reached once.
 class AppConfig {
-  static const whatsapp = '9647700000000';
-  static const phone = '+9647700000000';
-  static const email = 'info@journeygate.app';
+  /// Where the phone app finds the server. The web app uses its own address.
+  static const apiBase = 'https://red-thunder-b9ee.fbgfft.workers.dev';
+  static String get whatsapp => app.contact['whatsapp'] ?? '9647700000000';
+  static String get phone => app.contact['phone'] ?? '+9647700000000';
+  static String get email => app.contact['email'] ?? 'info@journeygate.app';
   static const version = '1.0.0';
 }
 
@@ -185,12 +190,29 @@ class Booking {
       required this.amount,
       required this.method,
       required this.lines,
+      this.key = '',
+      this.synced = false,
       this.status = 'active'});
   final String id, type, title, subtitle, method;
+
+  /// Secret known only to this device and the server; proves the booking is ours.
+  final String key;
+
+  /// Whether the server has received this booking.
+  bool synced;
   final DateTime date;
   final int amount;
   final List<String> lines;
+
+  /// active (awaiting review), confirmed, issued or canceled.
   String status;
+
+  String get statusLabel => switch (status) {
+        'confirmed' => t('مؤكد', 'Confirmed'),
+        'issued' => t('تم الإصدار', 'Issued'),
+        'canceled' => t('ملغى', 'Canceled'),
+        _ => t('قيد المراجعة', 'Under review'),
+      };
 
   /// A booking whose date has passed shows under "past".
   String get bucket {
@@ -207,6 +229,8 @@ class Booking {
         'date': date.toIso8601String(),
         'amount': amount,
         'lines': lines,
+        'key': key,
+        'synced': synced,
         'status': status
       };
   static Booking fromJson(Map<String, dynamic> j) => Booking(
@@ -218,6 +242,8 @@ class Booking {
       date: DateTime.parse(j['date']),
       amount: j['amount'],
       lines: List<String>.from(j['lines']),
+      key: j['key'] ?? '',
+      synced: j['synced'] ?? false,
       status: j['status']);
 }
 
@@ -240,6 +266,9 @@ class AppState extends ChangeNotifier {
   List<Traveler> travelers = [];
   List<Booking> bookings = [];
   List<Recent> recents = [];
+
+  /// Contact details last received from the server.
+  Map<String, String> contact = {};
   SharedPreferences? _p;
 
   Future<void> load() async {
@@ -254,6 +283,7 @@ class AppState extends ChangeNotifier {
       travelers = [for (final x in j['travelers'] ?? []) Traveler.fromJson(x)];
       bookings = [for (final x in j['bookings'] ?? []) Booking.fromJson(x)];
       recents = [for (final x in j['recents'] ?? []) Recent.fromJson(x)];
+      contact = Map<String, String>.from(j['contact'] ?? {});
     } catch (_) {
       // Unreadable saved state: start clean rather than crash on launch.
     }
@@ -270,7 +300,42 @@ class AppState extends ChangeNotifier {
           'travelers': travelers,
           'bookings': bookings,
           'recents': recents,
+          'contact': contact,
         }));
+  }
+
+  bool _syncing = false;
+
+  /// Sends bookings the server has not received yet and picks up the status
+  /// the agency set for each one. Safe to call often; does nothing offline.
+  Future<void> sync() async {
+    if (_syncing) return;
+    _syncing = true;
+    try {
+      final cfg = await Api.config();
+      if (cfg == null) return;
+      contact = {for (final e in cfg.entries) e.key: '${e.value}'};
+      final mine = bookings.where((b) => b.key.isNotEmpty).toList();
+      for (final b in mine.where((b) => !b.synced)) {
+        b.synced = await Api.sendBooking(b);
+        // A booking canceled while offline is canceled on the server too.
+        if (b.synced && b.status == 'canceled') await Api.cancel(b);
+      }
+      final st = await Api.statuses(mine.where((b) => b.synced).toList());
+      for (final b in mine) {
+        final s = st?[b.id];
+        if (s is String && b.status != 'canceled') b.status = s;
+      }
+      save();
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  void cancelBooking(Booking b) {
+    b.status = 'canceled';
+    save();
+    if (b.synced) Api.cancel(b);
   }
 
   void setLang(bool ar) {
@@ -288,5 +353,6 @@ class AppState extends ChangeNotifier {
   void addBooking(Booking b) {
     bookings.insert(0, b);
     save();
+    sync();
   }
 }

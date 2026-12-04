@@ -17,6 +17,23 @@ class _TripsTabState extends State<TripsTab> {
   static const _buckets = ['active', 'past', 'canceled'];
 
   @override
+  void initState() {
+    super.initState();
+    // Refresh booking statuses whenever the user opens this tab.
+    shellTab.addListener(_onTab);
+  }
+
+  void _onTab() {
+    if (shellTab.value == 1) app.sync();
+  }
+
+  @override
+  void dispose() {
+    shellTab.removeListener(_onTab);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final types = [
       (Icons.flight_rounded, t('طيران', 'Flights')),
@@ -136,6 +153,26 @@ class _TripsTabState extends State<TripsTab> {
                     letterSpacing: 1.2,
                     fontWeight: FontWeight.w800,
                     color: C.gold)),
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                  color: switch (b.status) {
+                    'active' => C.goldSoft,
+                    'canceled' => C.bg,
+                    _ => const Color(0xFFE6F4EC),
+                  },
+                  borderRadius: BorderRadius.circular(20)),
+              child: Text(b.statusLabel,
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: switch (b.status) {
+                        'active' => C.gold,
+                        'canceled' => C.muted,
+                        _ => C.green,
+                      })),
+            ),
             const Spacer(),
             Text(money(b.amount),
                 style: const TextStyle(
@@ -163,6 +200,7 @@ class _TripsTabState extends State<TripsTab> {
                 const SizedBox(height: 12),
                 for (final l in [
                   '${t('رقم المرجع', 'Reference')}: ${b.id}',
+                  '${t('الحالة', 'Status')}: ${b.statusLabel}',
                   ...b.lines,
                   '${t('طريقة الدفع', 'Payment method')}: ${b.method}',
                   '${t('المبلغ', 'Amount')}: ${money(b.amount)}',
@@ -182,8 +220,7 @@ class _TripsTabState extends State<TripsTab> {
                   Center(
                     child: TextButton(
                         onPressed: () {
-                          b.status = 'canceled';
-                          app.save();
+                          app.cancelBooking(b);
                           Navigator.pop(context);
                         },
                         child: Text(t('إلغاء الحجز', 'Cancel booking'),
