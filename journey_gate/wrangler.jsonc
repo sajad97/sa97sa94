@@ -1,0 +1,10 @@
+// Cloudflare Worker that serves the prebuilt web app in ./site.
+// Deploy with: npx wrangler deploy
+{
+  "name": "journey-gate",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./site",
+    "not_found_handling": "single-page-application"
+  }
+}

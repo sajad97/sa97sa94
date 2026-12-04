@@ -23,3 +23,19 @@ flutter build apk      # نسخة أندرويد
 - لا توجد بوابة دفع: «ادفع الآن» يحفظ الطلب على الجهاز ويتيح إرساله عبر واتساب.
 - غيّر أرقام التواصل في `AppConfig` داخل `lib/core/app.dart` (القيم الحالية مؤقتة).
 - رمز الخصم التجريبي: `GATE10`.
+
+## النشر على Cloudflare
+
+المجلد `site/` هو نسخة الويب المبنية مسبقاً، و`wrangler.jsonc` يعرّف Worker يخدمها.
+
+```bash
+cd journey_gate
+npx wrangler deploy        # ينشر على journey-gate.<حسابك>.workers.dev
+```
+
+بعد تعديل الكود أعد توليد المجلد:
+
+```bash
+flutter build web --release --no-web-resources-cdn
+rm -rf site && cp -r build/web site
+```
