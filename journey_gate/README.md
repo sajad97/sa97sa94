@@ -67,7 +67,7 @@ flutter build apk      # نسخة أندرويد
 
 ```bash
 cd journey_gate
-npx wrangler deploy        # ينشر على journey-gate.<حسابك>.workers.dev
+npx wrangler deploy        # ينشر على red-thunder-b9ee.fbgfft.workers.dev
 ```
 
 بعد تعديل كود التطبيق أعد توليد `/app/` وملف APK:
