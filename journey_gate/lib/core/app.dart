@@ -25,7 +25,7 @@ class C {
 /// the values used until the server has been reached once.
 class AppConfig {
   /// Where the phone app finds the server. The web app uses its own address.
-  static const apiBase = 'https://red-thunder-b9ee.fbgfft.workers.dev';
+  static const apiBase = 'https://journey-gat.fbgfft.workers.dev';
   static String get whatsapp => app.contact['whatsapp'] ?? '9647700000000';
   static String get phone => app.contact['phone'] ?? '+9647700000000';
   static String get email => app.contact['email'] ?? 'info@journeygate.app';

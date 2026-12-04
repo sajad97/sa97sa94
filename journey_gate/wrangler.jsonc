@@ -2,7 +2,7 @@
 // ./src/worker.js. Deploy with: npx wrangler deploy
 // The admin password is a secret: npx wrangler secret put ADMIN_PASSWORD
 {
-  "name": "red-thunder-b9ee",
+  "name": "journey-gat",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
   "assets": {
