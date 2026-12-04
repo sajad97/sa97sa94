@@ -29,6 +29,17 @@ class AppConfig {
 
 final app = AppState();
 
+/// Values the landing page passes in the web URL, e.g. ?from=BGW&to=IST.
+/// Empty on phones, where the app is not opened from a URL.
+final Map<String, String> launchParams = Uri.base.queryParameters;
+
+/// A date from [launchParams], ignored when missing, malformed or in the past.
+DateTime? launchDate(String key) {
+  final d = DateTime.tryParse(launchParams[key] ?? '');
+  if (d == null || d.isBefore(dateOnly(DateTime.now()))) return null;
+  return dateOnly(d);
+}
+
 /// Picks the Arabic or English text for the current language.
 String t(String ar, String en) => app.isAr ? ar : en;
 

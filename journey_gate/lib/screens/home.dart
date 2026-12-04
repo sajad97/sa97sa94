@@ -16,7 +16,12 @@ class HomeTab extends StatefulWidget {
 }
 
 class _HomeTabState extends State<HomeTab> {
-  int service = 0;
+  int service = switch (launchParams['service']) {
+    'hotels' => 1,
+    'esim' => 2,
+    'visa' => 3,
+    _ => 0,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -177,6 +182,25 @@ class _FlightsHomeState extends State<FlightsHome> {
   bool openReturn = false;
   Pax pax = Pax();
   List<Leg> multi = [Leg(), Leg()];
+
+  @override
+  void initState() {
+    super.initState();
+    // Prefill from the landing page's search box.
+    String? code(String key) {
+      final v = launchParams[key];
+      return airports.any((a) => a.code == v) ? v : null;
+    }
+
+    from = code('from');
+    to = code('to');
+    depart = launchDate('date');
+    final back = launchDate('ret');
+    if (depart != null && back != null && !back.isBefore(depart!)) {
+      ret = back;
+      mode = 1;
+    }
+  }
 
   void _swap() => setState(() {
         final x = from;

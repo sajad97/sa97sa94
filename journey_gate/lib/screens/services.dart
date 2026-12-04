@@ -22,6 +22,21 @@ class _HotelsHomeState extends State<HotelsHome> {
   DateTime? checkIn, checkOut;
   int adults = 2, kids = 0, rooms = 1;
 
+  @override
+  void initState() {
+    super.initState();
+    // Prefill from the landing page's search box.
+    final code = launchParams['city'];
+    city = airports.where((a) => a.code == code).firstOrNull;
+    checkIn = launchDate('date');
+    final out = launchDate('ret');
+    if (checkIn != null && out != null && out.isAfter(checkIn!)) {
+      checkOut = out;
+    } else {
+      checkIn = null;
+    }
+  }
+
   String get guests =>
       '$adults ${t('بالغ', 'Adults')}${kids > 0 ? '، $kids ${t('طفل', 'Children')}' : ''} · $rooms ${t('غرفة', rooms == 1 ? 'Room' : 'Rooms')}';
 

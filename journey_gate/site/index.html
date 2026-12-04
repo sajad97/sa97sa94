@@ -4,21 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>بوابة الرحلة | Journey Gate</title>
-<meta name="description" content="بوابة الرحلة: احجز الطيران والفنادق واطلب الفيزا وشريحة eSIM من تطبيق واحد.">
+<meta name="description" content="بوابة الرحلة: احجز الطيران والفنادق واطلب الفيزا وشريحة eSIM من مكان واحد.">
 <meta name="theme-color" content="#142D49">
 <link rel="icon" href="/favicon.png">
 <style>
-/* Layout idea: every screenshot stands inside a pointed arch, the gate from the logo. */
+/* Layout idea: a booking-site home. The search box sits on the navy band and
+   overlaps the page; everything below is a grid of things you can click into. */
 :root {
   --navy: #1D3F65;
   --navy-deep: #142D49;
   --blue: #5C92C1;
+  --blue-soft: #EAF2F9;
   --gold: #A3915F;
   --gold-soft: #F6F1E4;
   --paper: #F3F5F8;
   --ink: #14263B;
   --muted: #5F6F82;
-  --line: #E2E7ED;
+  --line: #DFE5EC;
   --font: "Tajawal", "Segoe UI", Tahoma, sans-serif;
   color-scheme: light;
 }
@@ -29,217 +31,331 @@
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--paper); line-height: 1.7; font-size: 17px; }
+body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--paper); line-height: 1.65; font-size: 16px; }
 img { max-width: 100%; height: auto; display: block; }
-a { color: inherit; }
+a { color: inherit; text-decoration: none; }
 h1, h2, h3 { margin: 0; line-height: 1.25; text-wrap: balance; font-weight: 800; }
 p { margin: 0; }
-.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
-:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 6px; }
+button, select, input { font: inherit; color: inherit; }
+.wrap { width: min(1180px, 100% - 32px); margin-inline: auto; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 6px; }
+svg { flex: none; }
 
-.btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 14px; font: inherit; font-weight: 800; text-decoration: none; border: 1.5px solid transparent; transition: transform .15s, background .15s; }
-.btn:hover { transform: translateY(-2px); }
-.btn svg { width: 20px; height: 20px; flex: none; }
-.btn-gold { background: var(--gold); color: #fff; }
-.btn-line { border-color: rgba(255,255,255,.45); color: #fff; }
-.btn-navy { background: var(--navy); color: #fff; }
-
-/* ---------- header + hero ---------- */
-.top { background: linear-gradient(180deg, var(--navy-deep), var(--navy)); color: #fff; position: relative; overflow: hidden; }
-.top::before, .top::after { content: ""; position: absolute; bottom: -40px; border: 14px solid rgba(255,255,255,.06); border-bottom: 0; border-radius: 50% 50% 0 0 / 38% 38% 0 0; pointer-events: none; }
-.top::before { width: 420px; height: 620px; inset-inline-start: -120px; }
-.top::after { width: 300px; height: 470px; inset-inline-start: -60px; }
-nav { display: flex; align-items: center; gap: 16px; padding-block: 18px; position: relative; z-index: 1; }
-.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; margin-inline-end: auto; }
-.brand .tile { width: 50px; height: 50px; background: #fff; border-radius: 14px; padding: 7px; display: grid; place-items: center; }
-.brand b { display: block; font-size: 21px; line-height: 1.2; font-weight: 800; }
-.brand small { display: block; direction: ltr; font-size: 11.5px; letter-spacing: .2em; font-weight: 800; opacity: .92; text-align: right; }
+/* ---------- top bar ---------- */
+.band { background: linear-gradient(180deg, var(--navy-deep), var(--navy)); color: #fff; position: relative; padding-bottom: 150px; }
+.band-art { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.band-art i { position: absolute; bottom: -30px; border: 12px solid rgba(255,255,255,.055); border-bottom: 0; border-radius: 50% 50% 0 0 / 36% 36% 0 0; }
+.band-art i:nth-child(1) { width: 380px; height: 520px; left: -90px; }
+.band-art i:nth-child(2) { width: 260px; height: 390px; left: -30px; }
+.band-art i:nth-child(3) { width: 300px; height: 430px; right: -70px; }
+nav { display: flex; align-items: center; gap: 22px; padding-block: 14px; position: relative; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand .tile { width: 44px; height: 44px; background: #fff; border-radius: 12px; padding: 6px; display: grid; place-items: center; }
+.brand b { display: block; font-size: 19px; line-height: 1.2; font-weight: 800; }
+.brand small { display: block; direction: ltr; text-align: right; font-size: 10.5px; letter-spacing: .2em; font-weight: 800; }
 .brand small i { font-style: normal; color: var(--blue); }
-nav .links { display: flex; gap: 22px; }
-nav .links a { text-decoration: none; font-weight: 500; opacity: .85; }
-nav .links a:hover { opacity: 1; }
+.menu { display: flex; gap: 4px; margin-inline-end: auto; }
+.menu a { padding: 8px 14px; border-radius: 10px; font-weight: 700; font-size: 15px; opacity: .88; }
+.menu a:hover { background: rgba(255,255,255,.1); opacity: 1; }
+.tools { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
+.tools span { opacity: .8; padding-inline: 6px; }
+.pill { padding: 9px 16px; border-radius: 10px; border: 1.5px solid rgba(255,255,255,.4); font-weight: 800; }
+.pill.solid { background: var(--gold); border-color: var(--gold); }
 
-.hero { display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: end; padding-top: 44px; position: relative; z-index: 1; }
-.hero-text { padding-bottom: 72px; }
-.hero h1 { font-size: clamp(36px, 5.2vw, 62px); letter-spacing: -.01em; }
-.hero h1 em { font-style: normal; color: var(--gold); }
-.hero .lead { margin-top: 18px; font-size: 19px; max-width: 34em; color: rgba(255,255,255,.86); }
-.hero .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
-.hero .note { margin-top: 16px; font-size: 14px; color: rgba(255,255,255,.65); }
+.hero-copy { position: relative; padding-top: 34px; }
+.hero-copy h1 { font-size: clamp(28px, 4vw, 44px); }
+.hero-copy h1 em { font-style: normal; color: #D9C48C; }
+.hero-copy p { margin-top: 8px; color: rgba(255,255,255,.84); font-size: 17px; }
 
-.arch { position: relative; margin-inline: auto; width: min(340px, 100%); padding: 46px 30px 0; border: 3px solid var(--gold); border-bottom: 0; border-radius: 50% 50% 0 0 / 30% 30% 0 0; background: rgba(255,255,255,.05); }
-.phone { border-radius: 34px 34px 0 0; border: 8px solid #0d2036; border-bottom: 0; overflow: hidden; background: #fff; aspect-ratio: 585 / 1040; }
-.phone img { width: 100%; }
+/* ---------- search box ---------- */
+.search { position: relative; margin-top: -122px; background: #fff; border-radius: 22px; box-shadow: 0 18px 44px rgba(20,45,73,.16); }
+.tabs { display: flex; gap: 4px; padding: 10px 12px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tab { display: flex; align-items: center; gap: 8px; padding: 12px 18px 14px; border: 0; background: none; font-weight: 800; font-size: 16px; color: var(--muted); border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; }
+.tab svg { width: 22px; height: 22px; }
+.tab[aria-selected="true"] { color: var(--navy); border-bottom-color: var(--gold); }
+.panel { padding: 18px 20px 22px; }
+.panel[hidden] { display: none; }
+.trip { display: flex; gap: 20px; margin-bottom: 14px; font-weight: 700; font-size: 15px; }
+.trip label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.trip input { accent-color: var(--navy); width: 17px; height: 17px; margin: 0; }
+.fields { display: grid; gap: 10px; grid-template-columns: 1.2fr 1.2fr 1fr 1fr auto; align-items: stretch; }
+.fields.two { grid-template-columns: 1.6fr 1fr 1fr auto; }
+.field { display: flex; flex-direction: column; justify-content: center; border: 1.5px solid var(--line); border-radius: 14px; padding: 9px 14px 8px; background: #fff; min-width: 0; }
+.field:focus-within { border-color: var(--navy); }
+.field label { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.field select, .field input { border: 0; background: none; padding: 2px 0; font-weight: 800; font-size: 16px; width: 100%; min-width: 0; outline: none; }
+.field[aria-disabled="true"] { background: var(--paper); opacity: .6; }
+.go { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; cursor: pointer; background: var(--navy); color: #fff; border-radius: 14px; padding: 0 30px; min-height: 60px; font-weight: 800; font-size: 17px; }
+.go:hover { background: var(--navy-deep); }
+.go svg { width: 20px; height: 20px; }
+.plain { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+.plain p { color: var(--muted); max-width: 40em; }
+.plain b { display: block; color: var(--ink); font-size: 18px; }
 
 /* ---------- sections ---------- */
-section { padding-block: 84px; }
-.eyebrow { display: inline-block; font-weight: 800; color: var(--gold); font-size: 15px; margin-bottom: 8px; }
-h2 { font-size: clamp(27px, 3.4vw, 40px); color: var(--navy-deep); }
-.sub { margin-top: 12px; color: var(--muted); max-width: 40em; }
+section { padding-top: 56px; }
+.head { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+h2 { font-size: clamp(22px, 2.6vw, 30px); color: var(--navy-deep); }
+.head p { color: var(--muted); margin-top: 4px; }
+.more { color: var(--navy); font-weight: 800; white-space: nowrap; }
+.more:hover { text-decoration: underline; }
 
-.services { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 44px; background: #fff; border: 1px solid var(--line); border-radius: 24px; overflow: hidden; }
-.service { padding: 30px 26px 32px; border-inline-start: 1px solid var(--line); }
-.service:first-child { border-inline-start: 0; }
-.service svg { width: 34px; height: 34px; color: var(--navy); }
-.service h3 { font-size: 21px; margin-top: 16px; color: var(--navy-deep); }
-.service p { margin-top: 8px; color: var(--muted); font-size: 15.5px; }
-.service ul { margin: 14px 0 0; padding: 0; list-style: none; font-size: 14.5px; font-weight: 500; }
-.service li { padding-block: 6px; border-top: 1px dashed var(--line); }
+.promos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.promo { position: relative; overflow: hidden; border-radius: 20px; padding: 24px; color: #fff; min-height: 150px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+.promo::after { content: ""; position: absolute; left: -34px; bottom: -40px; width: 120px; height: 190px; border: 9px solid rgba(255,255,255,.12); border-bottom: 0; border-radius: 50% 50% 0 0 / 36% 36% 0 0; }
+.promo h3 { font-size: 21px; position: relative; z-index: 1; }
+.promo p { font-size: 14.5px; opacity: .9; margin-top: 4px; position: relative; z-index: 1; }
+.promo span { align-self: flex-start; background: rgba(255,255,255,.18); padding: 7px 14px; border-radius: 10px; font-weight: 800; font-size: 14px; position: relative; z-index: 1; }
+.promo:hover span { background: rgba(255,255,255,.3); }
+.p1 { background: linear-gradient(135deg, var(--navy-deep), var(--navy)); }
+.p2 { background: linear-gradient(135deg, #3F74A6, var(--blue)); }
+.p3 { background: linear-gradient(135deg, #857545, var(--gold)); }
 
-.steps-band { background: #fff; border-block: 1px solid var(--line); }
-.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
-.steps ol { list-style: none; margin: 34px 0 0; padding: 0; display: grid; gap: 4px; counter-reset: s; }
-.steps li { counter-increment: s; display: grid; grid-template-columns: 52px 1fr; gap: 16px; padding: 18px 0; border-top: 1px solid var(--line); }
-.steps li::before { content: counter(s); width: 44px; height: 52px; display: grid; place-items: center; padding-top: 6px; font-weight: 800; font-size: 20px; color: var(--navy); background: var(--gold-soft); border-radius: 50% 50% 8px 8px / 42% 42% 8px 8px; }
-.steps li b { display: block; font-size: 18.5px; color: var(--navy-deep); }
-.steps li span { color: var(--muted); font-size: 15.5px; }
-.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: end; }
-.duo .arch { padding: 34px 20px 0; border-color: var(--blue); background: var(--paper); }
-.duo .arch:first-child { transform: translateY(28px); border-color: var(--gold); }
-.duo .phone { border-width: 6px; border-radius: 26px 26px 0 0; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.chip { border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 18px; font-weight: 800; font-size: 15px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.deals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.deal { background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; transition: transform .15s, box-shadow .15s; }
+.deal:hover { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(20,45,73,.1); }
+.deal .art { height: 92px; display: grid; place-items: center; font-size: 42px; position: relative; overflow: hidden; }
+.deal .art::before { content: ""; position: absolute; inset: 14px auto -30px 50%; width: 120px; translate: -50% 0; border: 8px solid rgba(255,255,255,.18); border-bottom: 0; border-radius: 50% 50% 0 0 / 40% 40% 0 0; }
+.deal .art span { position: relative; }
+.deal .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.deal b { font-size: 18px; }
+.deal small { color: var(--muted); font-size: 13.5px; }
+.deal em { font-style: normal; margin-top: 10px; color: var(--navy); font-weight: 800; font-size: 14.5px; }
 
-.get { background: linear-gradient(135deg, var(--navy-deep), var(--navy)); color: #fff; border-radius: 30px; padding: 48px; display: grid; grid-template-columns: 1fr auto; gap: 30px; align-items: center; }
-.get h2 { color: #fff; }
-.get p { color: rgba(255,255,255,.82); margin-top: 10px; max-width: 34em; }
-.get .cta { display: flex; flex-direction: column; gap: 12px; }
-.get .btn { justify-content: center; }
-.get small { display: block; margin-top: 14px; color: rgba(255,255,255,.6); font-size: 13.5px; }
+.dests { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+.dest { border-radius: 18px; color: #fff; padding: 16px; min-height: 132px; display: flex; flex-direction: column; justify-content: flex-end; position: relative; overflow: hidden; transition: transform .15s; }
+.dest:hover { transform: translateY(-3px); }
+.dest::before { content: ""; position: absolute; top: 14px; left: 50%; translate: -50% 0; width: 88px; height: 200px; border: 7px solid rgba(255,255,255,.16); border-bottom: 0; border-radius: 50% 50% 0 0 / 26% 26% 0 0; }
+.dest .flag { position: absolute; top: 12px; inset-inline-start: 14px; font-size: 26px; }
+.dest b { font-size: 18px; position: relative; }
+.dest small { opacity: .85; font-size: 13px; position: relative; }
 
-footer { padding-block: 34px 44px; }
-footer .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 28px; }
-footer img { width: 190px; }
-footer p { color: var(--muted); font-size: 14.5px; }
+.why { display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border: 1px solid var(--line); border-radius: 22px; }
+.why div { padding: 26px 24px; border-inline-start: 1px solid var(--line); }
+.why div:first-child { border-inline-start: 0; }
+.why svg { width: 30px; height: 30px; color: var(--gold); }
+.why h3 { font-size: 18px; margin-top: 12px; color: var(--navy-deep); }
+.why p { color: var(--muted); font-size: 14.5px; margin-top: 6px; }
 
-@media (max-width: 900px) {
-  nav .links { display: none; }
-  .hero, .steps, .get { grid-template-columns: 1fr; }
-  .hero-text { padding-bottom: 12px; }
-  .services { grid-template-columns: 1fr 1fr; }
-  .service:nth-child(3) { border-inline-start: 0; }
-  .service:nth-child(n+3) { border-top: 1px solid var(--line); }
-  section { padding-block: 60px; }
-  .get { padding: 32px 24px; }
+.appband { background: linear-gradient(135deg, var(--navy-deep), var(--navy)); color: #fff; border-radius: 26px; display: grid; grid-template-columns: 1fr 300px; gap: 30px; padding: 40px 44px 0; overflow: hidden; align-items: end; }
+.appband .txt { padding-bottom: 40px; }
+.appband h2 { color: #fff; }
+.appband p { color: rgba(255,255,255,.84); margin-top: 10px; max-width: 34em; }
+.appband ul { margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-weight: 500; }
+.appband li::before { content: "✓"; color: #D9C48C; font-weight: 800; margin-inline-end: 8px; }
+.appband .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.btn { display: inline-flex; align-items: center; gap: 9px; padding: 13px 22px; border-radius: 13px; font-weight: 800; border: 1.5px solid transparent; }
+.btn svg { width: 20px; height: 20px; }
+.btn-gold { background: var(--gold); color: #fff; }
+.btn-line { border-color: rgba(255,255,255,.45); }
+.btn:hover { filter: brightness(1.08); }
+.appband small { display: block; margin-top: 12px; color: rgba(255,255,255,.62); font-size: 13px; }
+.shot { border: 7px solid #0d2036; border-bottom: 0; border-radius: 30px 30px 0 0; overflow: hidden; aspect-ratio: 585 / 900; background: #fff; }
+
+footer { margin-top: 64px; background: #fff; border-top: 1px solid var(--line); padding-block: 40px 28px; }
+.cols { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 28px; }
+.cols img { width: 180px; }
+.cols p { color: var(--muted); font-size: 14.5px; margin-top: 12px; max-width: 24em; }
+.cols h3 { font-size: 15.5px; color: var(--navy-deep); margin-bottom: 10px; }
+.cols a { display: block; color: var(--muted); padding-block: 4px; font-size: 14.5px; }
+.cols a:hover { color: var(--navy); }
+.legal { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+
+@media (max-width: 980px) {
+  .menu, .tools span { display: none; }
+  .brand { margin-inline-end: auto; }
+  .fields, .fields.two { grid-template-columns: 1fr 1fr; }
+  .go { grid-column: 1 / -1; }
+  .promos { grid-template-columns: 1fr; }
+  .deals { grid-template-columns: 1fr 1fr; }
+  .dests { grid-template-columns: repeat(3, 1fr); }
+  .why { grid-template-columns: 1fr 1fr; }
+  .why div:nth-child(3) { border-inline-start: 0; }
+  .why div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .appband { grid-template-columns: 1fr; padding: 30px 24px 0; }
+  .appband .txt { padding-bottom: 6px; }
+  .shot { max-width: 260px; margin-inline: auto; }
+  .cols { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 520px) {
-  body { font-size: 16px; }
-  .services { grid-template-columns: 1fr; }
-  .service { border-inline-start: 0; border-top: 1px solid var(--line); }
-  .service:first-child { border-top: 0; }
-  .hero .cta .btn { flex: 1 1 100%; justify-content: center; }
+  .tools .pill:not(.solid) { display: none; }
+  .fields, .fields.two { grid-template-columns: 1fr; }
+  .dests { grid-template-columns: 1fr 1fr; }
+  .why { grid-template-columns: 1fr; }
+  .why div { border-inline-start: 0; border-top: 1px solid var(--line); }
+  .why div:first-child { border-top: 0; }
+  .head { flex-direction: column; align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .btn { transition: none; }
+  .deal, .dest { transition: none; }
 }
 </style>
 </head>
 <body>
 
-<header class="top">
+<header class="band">
+  <div class="band-art"><i></i><i></i><i></i></div>
   <div class="wrap">
     <nav>
       <a class="brand" href="/">
         <span class="tile"><img src="/lp/logo_mark.png" alt=""></span>
         <span><b>بوابة الرحلة</b><small>JOURNEY <i>GATE</i></small></span>
       </a>
-      <div class="links">
-        <a href="#services">الخدمات</a>
-        <a href="#how">طريقة الحجز</a>
-        <a href="#get">حمّل التطبيق</a>
+      <div class="menu">
+        <a href="/app/">طيران</a>
+        <a href="/app/?service=hotels">فنادق</a>
+        <a href="/app/?service=esim">eSIM</a>
+        <a href="/app/?service=visa">فيزا</a>
+        <a href="#deals">العروض</a>
       </div>
-      <a class="btn btn-line" href="/app/" style="padding:10px 18px">افتح التطبيق</a>
+      <div class="tools">
+        <span>العربية · IQD</span>
+        <a class="pill" href="#app">حمّل التطبيق</a>
+        <a class="pill solid" href="/app/">افتح التطبيق</a>
+      </div>
     </nav>
-
-    <div class="hero">
-      <div class="hero-text">
-        <h1>عالمك، <em>بوابتك</em> للسفر</h1>
-        <p class="lead">ابحث عن رحلتك، قارن الأسعار يوماً بيوم، وأكمل الحجز بخطوات قليلة. الطيران والفنادق والفيزا وشرائح eSIM في تطبيق واحد.</p>
-        <div class="cta">
-          <a class="btn btn-gold" href="/download/journey-gate.apk" download>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
-            حمّل تطبيق أندرويد
-          </a>
-          <a class="btn btn-line" href="/app/">جرّب نسخة الويب</a>
-        </div>
-        <p class="note">ملف APK بحجم 19 م.ب، يعمل على أندرويد 7 فما فوق.</p>
-      </div>
-      <div class="arch">
-        <div class="phone"><img src="/lp/home.jpg" alt="الشاشة الرئيسية لتطبيق بوابة الرحلة" width="585" height="1266"></div>
-      </div>
+    <div class="hero-copy">
+      <h1>عالمك، <em>بوابتك</em> للسفر</h1>
+      <p>طيران، فنادق، فيزا وشرائح eSIM. ابحث وقارن واحجز من مكان واحد.</p>
     </div>
   </div>
 </header>
 
 <main>
-  <section id="services">
-    <div class="wrap">
-      <span class="eyebrow">الخدمات</span>
-      <h2>كل ما تحتاجه رحلتك في مكان واحد</h2>
-      <p class="sub">أربع خدمات تنتهي كلها بصفحة دفع واحدة، وتظهر حجوزاتها مرتّبة في «رحلاتي».</p>
-
-      <div class="services">
-        <article class="service">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>
-          <h3>طيران</h3>
-          <p>ذهاب فقط، ذهاب وعودة، أو وجهات متعددة.</p>
-          <ul><li>شريط أسعار للأيام المجاورة</li><li>ترتيب حسب السعر أو الوقت أو المدة</li><li>رحلات مباشرة فقط بضغطة</li></ul>
-        </article>
-        <article class="service">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9a4 4 0 0 0-4-4z"/></svg>
-          <h3>فنادق</h3>
-          <p>اختر المدينة وتواريخ الإقامة وعدد الضيوف والغرف.</p>
-          <ul><li>التقييم وعدد النجوم</li><li>سعر الليلة والإجمالي</li><li>المزايا المتوفرة لكل فندق</li></ul>
-        </article>
-        <article class="service">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 2h-8L4 8v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM9 19H7v-2h2v2zm8 0h-2v-2h2v2zm-8-4H7v-4h2v4zm4 4h-2v-4h2v4zm0-6h-2v-2h2v2zm4 2h-2v-4h2v4z"/></svg>
-          <h3>eSIM</h3>
-          <p>إنترنت في وجهتك من دون شريحة بلاستيكية.</p>
-          <ul><li>محلية، إقليمية، وعالمية</li><li>باقات من 1 إلى 20 جيجابايت</li><li>تبدأ المدة عند أول اتصال</li></ul>
-        </article>
-        <article class="service">
-          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 7h-5V4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v3H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM9 12a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm3 6H6v-.75c0-1 2-1.5 3-1.5s3 .5 3 1.5V18zm1-9h-2V4h2v5zm5 7.5h-4V15h4v1.5zm0-3h-4V12h4v1.5z"/></svg>
-          <h3>فيزا</h3>
-          <p>اعرف مدة الإنجاز والمستندات قبل أن تقدّم.</p>
-          <ul><li>فيزا إلكترونية وسياحية</li><li>مدة الإقامة ونوع الدخول</li><li>السعر للشخص الواحد</li></ul>
-        </article>
+  <div class="wrap">
+    <div class="search">
+      <div class="tabs" role="tablist" aria-label="الخدمة">
+        <button class="tab" role="tab" id="tab-flights" aria-controls="panel-flights" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>طيران
+        </button>
+        <button class="tab" role="tab" id="tab-hotels" aria-controls="panel-hotels" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9a4 4 0 0 0-4-4z"/></svg>فنادق
+        </button>
+        <button class="tab" role="tab" id="tab-esim" aria-controls="panel-esim" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 2h-8L4 8v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM9 19H7v-2h2v2zm8 0h-2v-2h2v2zm-8-4H7v-4h2v4zm4 4h-2v-4h2v4zm0-6h-2v-2h2v2zm4 2h-2v-4h2v4z"/></svg>eSIM
+        </button>
+        <button class="tab" role="tab" id="tab-visa" aria-controls="panel-visa" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 7h-5V4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v3H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM9 12a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm3 6H6v-.75c0-1 2-1.5 3-1.5s3 .5 3 1.5V18zm1-9h-2V4h2v5zm5 7.5h-4V15h4v1.5zm0-3h-4V12h4v1.5z"/></svg>فيزا
+        </button>
       </div>
+
+      <form class="panel" id="panel-flights" role="tabpanel" aria-labelledby="tab-flights" action="/app/" method="get">
+        <div class="trip">
+          <label><input type="radio" name="trip" id="trip-one" value="one" checked>ذهاب فقط</label>
+          <label><input type="radio" name="trip" id="trip-round" value="round">ذهاب وعودة</label>
+        </div>
+        <div class="fields">
+          <div class="field"><label for="f-from">المغادرة من</label><select id="f-from" name="from" data-airports="BGW"></select></div>
+          <div class="field"><label for="f-to">الوجهة</label><select id="f-to" name="to" data-airports="IST"></select></div>
+          <div class="field"><label for="f-date">تاريخ المغادرة</label><input type="date" id="f-date" name="date" required></div>
+          <div class="field" id="f-ret-box" aria-disabled="true"><label for="f-ret">تاريخ العودة</label><input type="date" id="f-ret" name="ret" disabled></div>
+          <button class="go" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>ابحث</button>
+        </div>
+      </form>
+
+      <form class="panel" id="panel-hotels" role="tabpanel" aria-labelledby="tab-hotels" action="/app/" method="get" hidden>
+        <input type="hidden" name="service" value="hotels">
+        <div class="fields two">
+          <div class="field"><label for="h-city">الوجهة</label><select id="h-city" name="city" data-airports="IST"></select></div>
+          <div class="field"><label for="h-in">تاريخ الدخول</label><input type="date" id="h-in" name="date" required></div>
+          <div class="field"><label for="h-out">تاريخ الخروج</label><input type="date" id="h-out" name="ret" required></div>
+          <button class="go" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>ابحث</button>
+        </div>
+      </form>
+
+      <div class="panel" id="panel-esim" role="tabpanel" aria-labelledby="tab-esim" hidden>
+        <div class="plain">
+          <p><b>إنترنت في وجهتك من دون شريحة بلاستيكية</b>شرائح محلية لبلد واحد، وإقليمية لعدة دول، وعالمية. باقات من 1 إلى 20 جيجابايت، وتبدأ المدة عند أول اتصال.</p>
+          <a class="go" href="/app/?service=esim">تصفّح الشرائح</a>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-visa" role="tabpanel" aria-labelledby="tab-visa" hidden>
+        <div class="plain">
+          <p><b>اعرف المطلوب قبل أن تقدّم</b>لكل وجهة: نوع الفيزا، مدة الإنجاز بأيام العمل، مدة الإقامة، والمستندات المطلوبة، والسعر للشخص الواحد.</p>
+          <a class="go" href="/app/?service=visa">تصفّح الوجهات</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section>
+    <div class="wrap promos">
+      <a class="promo p1" href="/app/"><div><h3>قارن الأسعار يوماً بيوم</h3><p>شريط الأسعار يعرض لك أرخص يوم حول تاريخ سفرك.</p></div><span>ابحث عن رحلة</span></a>
+      <a class="promo p2" href="/app/?service=esim"><div><h3>ابقَ متصلاً أينما سافرت</h3><p>شريحة eSIM لوجهتك تُفعَّل من الهاتف مباشرة.</p></div><span>اختر شريحتك</span></a>
+      <a class="promo p3" href="/app/?service=visa"><div><h3>فيزتك بخطوات واضحة</h3><p>المستندات ومدة الإنجاز أمامك قبل التقديم.</p></div><span>تصفّح الفيزا</span></a>
     </div>
   </section>
 
-  <section id="how" class="steps-band">
-    <div class="wrap steps">
-      <div>
-        <span class="eyebrow">طريقة الحجز</span>
-        <h2>من البحث إلى رقم المرجع في أربع خطوات</h2>
-        <ol>
-          <li><div><b>ابحث</b><span>اختر المغادرة والوجهة والتاريخ وعدد المسافرين ودرجة السفر.</span></div></li>
-          <li><div><b>اختر رحلتك</b><span>قارن الشركات والتوقفات والأمتعة، وغيّر اليوم من شريط الأسعار.</span></div></li>
-          <li><div><b>أضف المسافرين</b><span>اكتب الاسم ورقم الجواز مرة واحدة، ويُحفظان للحجوزات القادمة.</span></div></li>
-          <li><div><b>اختر طريقة الدفع</b><span>إلكترونياً أو نقداً في المكتب، ثم يصلك رقم مرجع للحجز.</span></div></li>
-        </ol>
+  <section id="deals">
+    <div class="wrap">
+      <div class="head">
+        <div><h2>رحلات من مدينتك</h2><p>اختر مدينة المغادرة ثم الوجهة، وتظهر لك الأسعار والأوقات مباشرة.</p></div>
+        <a class="more" href="/app/">كل الوجهات ←</a>
       </div>
-      <div class="duo">
-        <div class="arch"><div class="phone"><img src="/lp/results.jpg" alt="نتائج البحث عن الرحلات" width="585" height="1266" loading="lazy"></div></div>
-        <div class="arch"><div class="phone"><img src="/lp/review.jpg" alt="مراجعة تفاصيل الرحلة" width="585" height="1266" loading="lazy"></div></div>
-      </div>
+      <div class="chips" id="origins" role="group" aria-label="مدينة المغادرة"></div>
+      <div class="deals" id="deal-grid"></div>
     </div>
   </section>
 
-  <section id="get">
+  <section>
     <div class="wrap">
-      <div class="get">
+      <div class="head">
+        <div><h2>فنادق في الوجهات الأكثر طلباً</h2><p>قارن التقييم وسعر الليلة والمزايا المتوفرة في كل فندق.</p></div>
+        <a class="more" href="/app/?service=hotels">ابحث عن فندق ←</a>
+      </div>
+      <div class="dests" id="dest-grid"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="head"><div><h2>لماذا بوابة الرحلة؟</h2></div></div>
+      <div class="why">
         <div>
-          <h2>ابدأ رحلتك من هنا</h2>
-          <p>حمّل التطبيق على هاتفك الأندرويد، أو افتحه مباشرة من المتصفح على أي جهاز. التطبيق بالعربية والإنجليزية.</p>
-          <small>لتثبيت ملف APK قد يطلب هاتفك السماح بالتثبيت من هذا المصدر.</small>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <h3>أربع خدمات في مكان واحد</h3><p>الطيران والفنادق والفيزا و eSIM بصفحة دفع واحدة.</p>
         </div>
-        <div class="cta">
-          <a class="btn btn-gold" href="/download/journey-gate.apk" download>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
-            حمّل تطبيق أندرويد
-          </a>
-          <a class="btn btn-line" href="/app/">افتح نسخة الويب</a>
+        <div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/></svg>
+          <h3>مقارنة واضحة</h3><p>رتّب الرحلات حسب السعر أو الوقت أو المدة، واعرض المباشرة فقط.</p>
         </div>
+        <div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.2-5.5 6.500-5.500s5.900 2.100 6.500 5.500"/><path d="M17 11l2 2 3.500-4"/></svg>
+          <h3>بيانات المسافرين محفوظة</h3><p>اكتب الاسم ورقم الجواز مرة واحدة واستخدمهما في كل حجز.</p>
+        </div>
+        <div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.600 3.800 5.600 3.800 9s-1.300 6.400-3.800 9c-2.500-2.600-3.800-5.600-3.800-9s1.300-6.400 3.800-9z"/></svg>
+          <h3>بالعربية والإنجليزية</h3><p>بدّل اللغة من صفحة حسابك في أي وقت، والأسعار بالدينار العراقي.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="app">
+    <div class="wrap">
+      <div class="appband">
+        <div class="txt">
+          <h2>التطبيق على هاتفك</h2>
+          <p>حمّل تطبيق بوابة الرحلة على أندرويد، أو استخدمه من المتصفح على أي جهاز.</p>
+          <ul>
+            <li>حجوزاتك كلها في «رحلاتي»</li>
+            <li>ذهاب فقط، ذهاب وعودة، ووجهات متعددة</li>
+            <li>أرسل طلب الحجز عبر واتساب بضغطة</li>
+          </ul>
+          <div class="cta">
+            <a class="btn btn-gold" href="/download/journey-gate.apk" download>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>حمّل تطبيق أندرويد
+            </a>
+            <a class="btn btn-line" href="/app/">افتح نسخة الويب</a>
+          </div>
+          <small>ملف APK بحجم 19 م.ب، لأندرويد 7 فما فوق. قد يطلب هاتفك السماح بالتثبيت من هذا المصدر.</small>
+        </div>
+        <div class="shot"><img src="/lp/home.jpg" alt="الشاشة الرئيسية لتطبيق بوابة الرحلة" width="585" height="1266" loading="lazy"></div>
       </div>
     </div>
   </section>
@@ -247,10 +363,144 @@ footer p { color: var(--muted); font-size: 14.5px; }
 
 <footer>
   <div class="wrap">
-    <img src="/lp/logo_wide.png" alt="بوابة الرحلة Journey Gate" width="1122" height="280">
-    <p>عالمك، بوابتك للسفر · Your world, your gateway to travel</p>
+    <div class="cols">
+      <div>
+        <img src="/lp/logo_wide.png" alt="بوابة الرحلة Journey Gate" width="1122" height="280">
+        <p>عالمك، بوابتك للسفر.<br>Your world, your gateway to travel.</p>
+      </div>
+      <div>
+        <h3>الخدمات</h3>
+        <a href="/app/">حجز الطيران</a>
+        <a href="/app/?service=hotels">حجز الفنادق</a>
+        <a href="/app/?service=esim">شرائح eSIM</a>
+        <a href="/app/?service=visa">الفيزا</a>
+      </div>
+      <div>
+        <h3>التطبيق</h3>
+        <a href="/download/journey-gate.apk" download>تحميل أندرويد (APK)</a>
+        <a href="/app/">نسخة الويب</a>
+      </div>
+      <div>
+        <h3>في الصفحة</h3>
+        <a href="#deals">رحلات من مدينتك</a>
+        <a href="#app">حمّل التطبيق</a>
+      </div>
+    </div>
+    <div class="legal"><span>© <span id="year">2026</span> بوابة الرحلة · Journey Gate</span><span>الأسعار بالدينار العراقي</span></div>
   </div>
 </footer>
 
+<script>
+(function () {
+  // [code, city, country flag]
+  var airports = [
+    ['BGW', 'بغداد', '🇮🇶'], ['NJF', 'النجف', '🇮🇶'], ['BSR', 'البصرة', '🇮🇶'], ['EBL', 'أربيل', '🇮🇶'],
+    ['ISU', 'السليمانية', '🇮🇶'], ['KIK', 'كركوك', '🇮🇶'], ['IST', 'إسطنبول', '🇹🇷'], ['ESB', 'أنقرة', '🇹🇷'],
+    ['AYT', 'أنطاليا', '🇹🇷'], ['IKA', 'طهران', '🇮🇷'], ['MHD', 'مشهد', '🇮🇷'], ['DXB', 'دبي', '🇦🇪'],
+    ['AUH', 'أبوظبي', '🇦🇪'], ['JED', 'جدة', '🇸🇦'], ['MED', 'المدينة المنورة', '🇸🇦'], ['RUH', 'الرياض', '🇸🇦'],
+    ['AMM', 'عمّان', '🇯🇴'], ['BEY', 'بيروت', '🇱🇧'], ['DAM', 'دمشق', '🇸🇾'], ['CAI', 'القاهرة', '🇪🇬'],
+    ['DOH', 'الدوحة', '🇶🇦'], ['KWI', 'الكويت', '🇰🇼'], ['MCT', 'مسقط', '🇴🇲'], ['KUL', 'كوالالمبور', '🇲🇾'],
+    ['BKK', 'بانكوك', '🇹🇭'], ['GYD', 'باكو', '🇦🇿'], ['TBS', 'تبليسي', '🇬🇪'], ['FRA', 'فرانكفورت', '🇩🇪'],
+    ['LHR', 'لندن', '🇬🇧'], ['CDG', 'باريس', '🇫🇷']
+  ];
+  var byCode = {};
+  airports.forEach(function (a) { byCode[a[0]] = a; });
+  var tints = ['#1D3F65', '#5C92C1', '#A3915F', '#2E6F73'];
+
+  // Airport dropdowns
+  document.querySelectorAll('select[data-airports]').forEach(function (sel) {
+    airports.forEach(function (a) {
+      var o = document.createElement('option');
+      o.value = a[0];
+      o.textContent = a[1] + ' (' + a[0] + ')';
+      sel.appendChild(o);
+    });
+    sel.value = sel.dataset.airports;
+  });
+
+  // Dates: nothing in the past, sensible defaults
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function plus(n) { var d = new Date(); d.setDate(d.getDate() + n); return iso(d); }
+  var fDate = document.getElementById('f-date'), fRet = document.getElementById('f-ret');
+  var hIn = document.getElementById('h-in'), hOut = document.getElementById('h-out');
+  [fDate, fRet, hIn, hOut].forEach(function (i) { i.min = plus(0); });
+  fDate.value = plus(7); fRet.value = plus(14); hIn.value = plus(7); hOut.value = plus(10);
+  fDate.addEventListener('change', function () { fRet.min = fDate.value; if (fRet.value < fDate.value) fRet.value = fDate.value; });
+  hIn.addEventListener('change', function () { hOut.min = hIn.value; if (hOut.value <= hIn.value) hOut.value = ''; });
+
+  // One way / round trip
+  var retBox = document.getElementById('f-ret-box');
+  function syncTrip() {
+    var round = document.getElementById('trip-round').checked;
+    fRet.disabled = !round;
+    fRet.required = round;
+    retBox.setAttribute('aria-disabled', String(!round));
+  }
+  document.querySelectorAll('input[name="trip"]').forEach(function (r) { r.addEventListener('change', syncTrip); });
+  syncTrip();
+  document.getElementById('panel-flights').addEventListener('submit', function (e) {
+    var from = document.getElementById('f-from'), to = document.getElementById('f-to');
+    to.setCustomValidity(from.value === to.value ? 'اختر وجهة مختلفة عن مدينة المغادرة' : '');
+    if (!this.reportValidity()) e.preventDefault();
+  });
+  document.getElementById('f-to').addEventListener('change', function () { this.setCustomValidity(''); });
+
+  // Tabs
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+      });
+    });
+  });
+
+  // Flight routes by origin
+  var routes = {
+    BGW: ['IST', 'DXB', 'BEY', 'AMM', 'CAI', 'MHD', 'DAM', 'BSR'],
+    NJF: ['MHD', 'BEY', 'IST', 'DXB', 'IKA', 'DAM', 'MED', 'BGW'],
+    BSR: ['DXB', 'IST', 'BGW', 'AMM', 'DOH', 'KWI', 'MHD', 'CAI'],
+    EBL: ['IST', 'DXB', 'AMM', 'FRA', 'AYT', 'BEY', 'DOH', 'BGW']
+  };
+  var origins = document.getElementById('origins'), grid = document.getElementById('deal-grid');
+  function showRoutes(from) {
+    origins.querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', String(c.dataset.code === from)); });
+    grid.innerHTML = '';
+    routes[from].forEach(function (to, i) {
+      var a = document.createElement('a');
+      a.className = 'deal';
+      a.href = '/app/?from=' + from + '&to=' + to + '&date=' + plus(7);
+      a.innerHTML = '<div class="art" style="background:' + tints[i % 4] + '"><span>' + byCode[to][2] + '</span></div>' +
+        '<div class="body"><b>' + byCode[to][1] + '</b><small>من ' + byCode[from][1] + ' · ' + from + ' ← ' + to + '</small><em>اعرض الأسعار ←</em></div>';
+      grid.appendChild(a);
+    });
+  }
+  Object.keys(routes).forEach(function (code) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.dataset.code = code;
+    b.textContent = byCode[code][1];
+    b.addEventListener('click', function () { showRoutes(code); });
+    origins.appendChild(b);
+  });
+  showRoutes('BGW');
+
+  // Hotel destinations
+  var dests = document.getElementById('dest-grid');
+  ['IST', 'DXB', 'BEY', 'CAI', 'AMM', 'MHD', 'AYT', 'DOH', 'KUL', 'BKK', 'GYD', 'TBS'].forEach(function (code, i) {
+    var a = document.createElement('a');
+    a.className = 'dest';
+    a.style.background = tints[i % 4];
+    a.href = '/app/?service=hotels&city=' + code + '&date=' + plus(7) + '&ret=' + plus(10);
+    a.innerHTML = '<span class="flag">' + byCode[code][2] + '</span><b>' + byCode[code][1] + '</b><small>فنادق ' + byCode[code][1] + '</small>';
+    dests.appendChild(a);
+  });
+
+  document.getElementById('year').textContent = new Date().getFullYear();
+})();
+</script>
 </body>
 </html>
