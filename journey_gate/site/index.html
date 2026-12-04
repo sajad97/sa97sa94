@@ -1,58 +1,256 @@
 <!DOCTYPE html>
-<html>
+<html lang="ar" dir="rtl">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>بوابة الرحلة | Journey Gate</title>
+<meta name="description" content="بوابة الرحلة: احجز الطيران والفنادق واطلب الفيزا وشريحة eSIM من تطبيق واحد.">
+<meta name="theme-color" content="#142D49">
+<link rel="icon" href="/favicon.png">
+<style>
+/* Layout idea: every screenshot stands inside a pointed arch, the gate from the logo. */
+:root {
+  --navy: #1D3F65;
+  --navy-deep: #142D49;
+  --blue: #5C92C1;
+  --gold: #A3915F;
+  --gold-soft: #F6F1E4;
+  --paper: #F3F5F8;
+  --ink: #14263B;
+  --muted: #5F6F82;
+  --line: #E2E7ED;
+  --font: "Tajawal", "Segoe UI", Tahoma, sans-serif;
+  color-scheme: light;
+}
+@font-face { font-family: "Tajawal"; src: url("/lp/Tajawal-Regular.ttf"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Tajawal"; src: url("/lp/Tajawal-Medium.ttf"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Tajawal"; src: url("/lp/Tajawal-Bold.ttf"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Tajawal"; src: url("/lp/Tajawal-ExtraBold.ttf"); font-weight: 800; font-display: swap; }
 
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--paper); line-height: 1.7; font-size: 17px; }
+img { max-width: 100%; height: auto; display: block; }
+a { color: inherit; }
+h1, h2, h3 { margin: 0; line-height: 1.25; text-wrap: balance; font-weight: 800; }
+p { margin: 0; }
+.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 6px; }
 
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 14px; font: inherit; font-weight: 800; text-decoration: none; border: 1.5px solid transparent; transition: transform .15s, background .15s; }
+.btn:hover { transform: translateY(-2px); }
+.btn svg { width: 20px; height: 20px; flex: none; }
+.btn-gold { background: var(--gold); color: #fff; }
+.btn-line { border-color: rgba(255,255,255,.45); color: #fff; }
+.btn-navy { background: var(--navy); color: #fff; }
 
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
-  <base href="/">
+/* ---------- header + hero ---------- */
+.top { background: linear-gradient(180deg, var(--navy-deep), var(--navy)); color: #fff; position: relative; overflow: hidden; }
+.top::before, .top::after { content: ""; position: absolute; bottom: -40px; border: 14px solid rgba(255,255,255,.06); border-bottom: 0; border-radius: 50% 50% 0 0 / 38% 38% 0 0; pointer-events: none; }
+.top::before { width: 420px; height: 620px; inset-inline-start: -120px; }
+.top::after { width: 300px; height: 470px; inset-inline-start: -60px; }
+nav { display: flex; align-items: center; gap: 16px; padding-block: 18px; position: relative; z-index: 1; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; margin-inline-end: auto; }
+.brand .tile { width: 50px; height: 50px; background: #fff; border-radius: 14px; padding: 7px; display: grid; place-items: center; }
+.brand b { display: block; font-size: 21px; line-height: 1.2; font-weight: 800; }
+.brand small { display: block; direction: ltr; font-size: 11.5px; letter-spacing: .2em; font-weight: 800; opacity: .92; text-align: right; }
+.brand small i { font-style: normal; color: var(--blue); }
+nav .links { display: flex; gap: 22px; }
+nav .links a { text-decoration: none; font-weight: 500; opacity: .85; }
+nav .links a:hover { opacity: 1; }
 
-  <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+.hero { display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: end; padding-top: 44px; position: relative; z-index: 1; }
+.hero-text { padding-bottom: 72px; }
+.hero h1 { font-size: clamp(36px, 5.2vw, 62px); letter-spacing: -.01em; }
+.hero h1 em { font-style: normal; color: var(--gold); }
+.hero .lead { margin-top: 18px; font-size: 19px; max-width: 34em; color: rgba(255,255,255,.86); }
+.hero .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.hero .note { margin-top: 16px; font-size: 14px; color: rgba(255,255,255,.65); }
 
-  <!--
-    Uncomment the tag below to lay the app out underneath the parts of the
-    screen that the device obstructs, such as a display cutout, the rounded
-    corners of the screen, or a home indicator.
+.arch { position: relative; margin-inline: auto; width: min(340px, 100%); padding: 46px 30px 0; border: 3px solid var(--gold); border-bottom: 0; border-radius: 50% 50% 0 0 / 30% 30% 0 0; background: rgba(255,255,255,.05); }
+.phone { border-radius: 34px 34px 0 0; border: 8px solid #0d2036; border-bottom: 0; overflow: hidden; background: #fff; aspect-ratio: 585 / 1040; }
+.phone img { width: 100%; }
 
-    Without it, the browser keeps the app clear of them, and `SafeArea` and
-    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
-    screen, and it is up to the app to keep its own content out of the way,
-    which is what `SafeArea` is for.
-  -->
-  <!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->
+/* ---------- sections ---------- */
+section { padding-block: 84px; }
+.eyebrow { display: inline-block; font-weight: 800; color: var(--gold); font-size: 15px; margin-bottom: 8px; }
+h2 { font-size: clamp(27px, 3.4vw, 40px); color: var(--navy-deep); }
+.sub { margin-top: 12px; color: var(--muted); max-width: 40em; }
 
-  <!-- iOS meta tags & icons -->
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="journey_gate">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+.services { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 44px; background: #fff; border: 1px solid var(--line); border-radius: 24px; overflow: hidden; }
+.service { padding: 30px 26px 32px; border-inline-start: 1px solid var(--line); }
+.service:first-child { border-inline-start: 0; }
+.service svg { width: 34px; height: 34px; color: var(--navy); }
+.service h3 { font-size: 21px; margin-top: 16px; color: var(--navy-deep); }
+.service p { margin-top: 8px; color: var(--muted); font-size: 15.5px; }
+.service ul { margin: 14px 0 0; padding: 0; list-style: none; font-size: 14.5px; font-weight: 500; }
+.service li { padding-block: 6px; border-top: 1px dashed var(--line); }
 
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+.steps-band { background: #fff; border-block: 1px solid var(--line); }
+.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
+.steps ol { list-style: none; margin: 34px 0 0; padding: 0; display: grid; gap: 4px; counter-reset: s; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 52px 1fr; gap: 16px; padding: 18px 0; border-top: 1px solid var(--line); }
+.steps li::before { content: counter(s); width: 44px; height: 52px; display: grid; place-items: center; padding-top: 6px; font-weight: 800; font-size: 20px; color: var(--navy); background: var(--gold-soft); border-radius: 50% 50% 8px 8px / 42% 42% 8px 8px; }
+.steps li b { display: block; font-size: 18.5px; color: var(--navy-deep); }
+.steps li span { color: var(--muted); font-size: 15.5px; }
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: end; }
+.duo .arch { padding: 34px 20px 0; border-color: var(--blue); background: var(--paper); }
+.duo .arch:first-child { transform: translateY(28px); border-color: var(--gold); }
+.duo .phone { border-width: 6px; border-radius: 26px 26px 0 0; }
 
-  <title>بوابة الرحلة | Journey Gate</title>
-  <link rel="manifest" href="manifest.json">
+.get { background: linear-gradient(135deg, var(--navy-deep), var(--navy)); color: #fff; border-radius: 30px; padding: 48px; display: grid; grid-template-columns: 1fr auto; gap: 30px; align-items: center; }
+.get h2 { color: #fff; }
+.get p { color: rgba(255,255,255,.82); margin-top: 10px; max-width: 34em; }
+.get .cta { display: flex; flex-direction: column; gap: 12px; }
+.get .btn { justify-content: center; }
+.get small { display: block; margin-top: 14px; color: rgba(255,255,255,.6); font-size: 13.5px; }
+
+footer { padding-block: 34px 44px; }
+footer .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 28px; }
+footer img { width: 190px; }
+footer p { color: var(--muted); font-size: 14.5px; }
+
+@media (max-width: 900px) {
+  nav .links { display: none; }
+  .hero, .steps, .get { grid-template-columns: 1fr; }
+  .hero-text { padding-bottom: 12px; }
+  .services { grid-template-columns: 1fr 1fr; }
+  .service:nth-child(3) { border-inline-start: 0; }
+  .service:nth-child(n+3) { border-top: 1px solid var(--line); }
+  section { padding-block: 60px; }
+  .get { padding: 32px 24px; }
+}
+@media (max-width: 520px) {
+  body { font-size: 16px; }
+  .services { grid-template-columns: 1fr; }
+  .service { border-inline-start: 0; border-top: 1px solid var(--line); }
+  .service:first-child { border-top: 0; }
+  .hero .cta .btn { flex: 1 1 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .btn { transition: none; }
+}
+</style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
-  <script src="flutter_bootstrap.js" async></script>
+<header class="top">
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="/">
+        <span class="tile"><img src="/lp/logo_mark.png" alt=""></span>
+        <span><b>بوابة الرحلة</b><small>JOURNEY <i>GATE</i></small></span>
+      </a>
+      <div class="links">
+        <a href="#services">الخدمات</a>
+        <a href="#how">طريقة الحجز</a>
+        <a href="#get">حمّل التطبيق</a>
+      </div>
+      <a class="btn btn-line" href="/app/" style="padding:10px 18px">افتح التطبيق</a>
+    </nav>
+
+    <div class="hero">
+      <div class="hero-text">
+        <h1>عالمك، <em>بوابتك</em> للسفر</h1>
+        <p class="lead">ابحث عن رحلتك، قارن الأسعار يوماً بيوم، وأكمل الحجز بخطوات قليلة. الطيران والفنادق والفيزا وشرائح eSIM في تطبيق واحد.</p>
+        <div class="cta">
+          <a class="btn btn-gold" href="/download/journey-gate.apk" download>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
+            حمّل تطبيق أندرويد
+          </a>
+          <a class="btn btn-line" href="/app/">جرّب نسخة الويب</a>
+        </div>
+        <p class="note">ملف APK بحجم 19 م.ب، يعمل على أندرويد 7 فما فوق.</p>
+      </div>
+      <div class="arch">
+        <div class="phone"><img src="/lp/home.jpg" alt="الشاشة الرئيسية لتطبيق بوابة الرحلة" width="585" height="1266"></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="services">
+    <div class="wrap">
+      <span class="eyebrow">الخدمات</span>
+      <h2>كل ما تحتاجه رحلتك في مكان واحد</h2>
+      <p class="sub">أربع خدمات تنتهي كلها بصفحة دفع واحدة، وتظهر حجوزاتها مرتّبة في «رحلاتي».</p>
+
+      <div class="services">
+        <article class="service">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>
+          <h3>طيران</h3>
+          <p>ذهاب فقط، ذهاب وعودة، أو وجهات متعددة.</p>
+          <ul><li>شريط أسعار للأيام المجاورة</li><li>ترتيب حسب السعر أو الوقت أو المدة</li><li>رحلات مباشرة فقط بضغطة</li></ul>
+        </article>
+        <article class="service">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9a4 4 0 0 0-4-4z"/></svg>
+          <h3>فنادق</h3>
+          <p>اختر المدينة وتواريخ الإقامة وعدد الضيوف والغرف.</p>
+          <ul><li>التقييم وعدد النجوم</li><li>سعر الليلة والإجمالي</li><li>المزايا المتوفرة لكل فندق</li></ul>
+        </article>
+        <article class="service">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 2h-8L4 8v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM9 19H7v-2h2v2zm8 0h-2v-2h2v2zm-8-4H7v-4h2v4zm4 4h-2v-4h2v4zm0-6h-2v-2h2v2zm4 2h-2v-4h2v4z"/></svg>
+          <h3>eSIM</h3>
+          <p>إنترنت في وجهتك من دون شريحة بلاستيكية.</p>
+          <ul><li>محلية، إقليمية، وعالمية</li><li>باقات من 1 إلى 20 جيجابايت</li><li>تبدأ المدة عند أول اتصال</li></ul>
+        </article>
+        <article class="service">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 7h-5V4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v3H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM9 12a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm3 6H6v-.75c0-1 2-1.5 3-1.5s3 .5 3 1.5V18zm1-9h-2V4h2v5zm5 7.5h-4V15h4v1.5zm0-3h-4V12h4v1.5z"/></svg>
+          <h3>فيزا</h3>
+          <p>اعرف مدة الإنجاز والمستندات قبل أن تقدّم.</p>
+          <ul><li>فيزا إلكترونية وسياحية</li><li>مدة الإقامة ونوع الدخول</li><li>السعر للشخص الواحد</li></ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" class="steps-band">
+    <div class="wrap steps">
+      <div>
+        <span class="eyebrow">طريقة الحجز</span>
+        <h2>من البحث إلى رقم المرجع في أربع خطوات</h2>
+        <ol>
+          <li><div><b>ابحث</b><span>اختر المغادرة والوجهة والتاريخ وعدد المسافرين ودرجة السفر.</span></div></li>
+          <li><div><b>اختر رحلتك</b><span>قارن الشركات والتوقفات والأمتعة، وغيّر اليوم من شريط الأسعار.</span></div></li>
+          <li><div><b>أضف المسافرين</b><span>اكتب الاسم ورقم الجواز مرة واحدة، ويُحفظان للحجوزات القادمة.</span></div></li>
+          <li><div><b>اختر طريقة الدفع</b><span>إلكترونياً أو نقداً في المكتب، ثم يصلك رقم مرجع للحجز.</span></div></li>
+        </ol>
+      </div>
+      <div class="duo">
+        <div class="arch"><div class="phone"><img src="/lp/results.jpg" alt="نتائج البحث عن الرحلات" width="585" height="1266" loading="lazy"></div></div>
+        <div class="arch"><div class="phone"><img src="/lp/review.jpg" alt="مراجعة تفاصيل الرحلة" width="585" height="1266" loading="lazy"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="get">
+    <div class="wrap">
+      <div class="get">
+        <div>
+          <h2>ابدأ رحلتك من هنا</h2>
+          <p>حمّل التطبيق على هاتفك الأندرويد، أو افتحه مباشرة من المتصفح على أي جهاز. التطبيق بالعربية والإنجليزية.</p>
+          <small>لتثبيت ملف APK قد يطلب هاتفك السماح بالتثبيت من هذا المصدر.</small>
+        </div>
+        <div class="cta">
+          <a class="btn btn-gold" href="/download/journey-gate.apk" download>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
+            حمّل تطبيق أندرويد
+          </a>
+          <a class="btn btn-line" href="/app/">افتح نسخة الويب</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <img src="/lp/logo_wide.png" alt="بوابة الرحلة Journey Gate" width="1122" height="280">
+    <p>عالمك، بوابتك للسفر · Your world, your gateway to travel</p>
+  </div>
+</footer>
+
 </body>
 </html>

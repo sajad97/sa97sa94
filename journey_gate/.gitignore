@@ -50,3 +50,4 @@ app.*.map.json
 # Local deliverables
 /journey-gate-web.zip
 /*.apk
+/journey-gate-site.zip
