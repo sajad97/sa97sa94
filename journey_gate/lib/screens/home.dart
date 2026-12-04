@@ -4,6 +4,7 @@ import '../core/app.dart';
 import '../data/mock.dart';
 import '../data/places.dart';
 import '../widgets/common.dart';
+import 'auth.dart';
 import 'flights.dart';
 import 'pickers.dart';
 import 'profile.dart';
@@ -90,6 +91,23 @@ class _HomeTabState extends State<HomeTab> {
                               ),
                             ]),
                       ),
+                      ListenableBuilder(
+                        listenable: app,
+                        builder: (context, _) => IconButton(
+                          tooltip: t('الإشعارات', 'Notifications'),
+                          onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const NoticesPage())),
+                          icon: Badge(
+                            isLabelVisible: app.unread > 0,
+                            label: Text('${app.unread}'),
+                            backgroundColor: C.gold,
+                            child: const Icon(Icons.notifications_none_rounded,
+                                color: Colors.white),
+                          ),
+                        ),
+                      ),
                       OutlinedButton.icon(
                         onPressed: () => showSupport(context),
                         icon: const Icon(Icons.headset_mic_rounded, size: 17),
@@ -99,7 +117,7 @@ class _HomeTabState extends State<HomeTab> {
                           side: const BorderSide(color: C.gold),
                           visualDensity: VisualDensity.compact,
                           textStyle: const TextStyle(
-                              fontFamily: 'Tajawal',
+                              fontFamily: 'Almarai',
                               fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -546,7 +564,7 @@ class _FlightsHomeState extends State<FlightsHome> {
               icon: const Icon(Icons.add_circle_outline_rounded),
               label: Text(t('إضافة رحلة', 'Add flight'),
                   style: const TextStyle(
-                      fontFamily: 'Tajawal', fontWeight: FontWeight.w700)),
+                      fontFamily: 'Almarai', fontWeight: FontWeight.w700)),
             ),
           ),
       ];

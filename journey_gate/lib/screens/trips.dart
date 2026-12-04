@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
+import '../core/api.dart';
 import '../core/app.dart';
 import '../main.dart';
 import '../widgets/common.dart';
@@ -109,12 +112,15 @@ class _TripsTabState extends State<TripsTab> {
                       action: bucket == 0 ? t('ابدأ البحث', 'Start searching') : null,
                       onAction: () => shellTab.value = 0,
                     )
-                  : ListView.separated(
+                  : RefreshIndicator(
+                    onRefresh: app.sync,
+                    child: ListView.separated(
                       padding: const EdgeInsets.all(16),
                       itemCount: list.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 12),
                       itemBuilder: (_, i) => _card(list[i], types[type].$1),
                     ),
+                  ),
             ),
           ]);
         },
@@ -153,6 +159,10 @@ class _TripsTabState extends State<TripsTab> {
                     letterSpacing: 1.2,
                     fontWeight: FontWeight.w800,
                     color: C.gold)),
+            if (b.ticket) ...[
+              const SizedBox(width: 8),
+              const Icon(Icons.picture_as_pdf_rounded, size: 18, color: C.gold),
+            ],
             const SizedBox(width: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -211,6 +221,19 @@ class _TripsTabState extends State<TripsTab> {
                         style: const TextStyle(fontSize: 13.5, height: 1.4)),
                   ),
                 const SizedBox(height: 14),
+                if (b.ticket) ...[
+                  PrimaryButton(t('تحميل التذكرة (PDF)', 'Download ticket (PDF)'),
+                      icon: Icons.download_rounded,
+                      onTap: () async {
+                    final ok = await launchUrl(Api.ticketUrl(b),
+                            mode: LaunchMode.externalApplication)
+                        .catchError((_) => false);
+                    if (!ok && context.mounted) {
+                      toast(context, t('تعذّر فتح التذكرة', 'Could not open the ticket'));
+                    }
+                  }),
+                  const SizedBox(height: 8),
+                ],
                 PrimaryButton(t('تواصل بخصوص الحجز', 'Contact us about it'),
                     icon: Icons.chat_rounded,
                     gold: true,
@@ -225,7 +248,7 @@ class _TripsTabState extends State<TripsTab> {
                         },
                         child: Text(t('إلغاء الحجز', 'Cancel booking'),
                             style: const TextStyle(
-                                fontFamily: 'Tajawal',
+                                fontFamily: 'Almarai',
                                 color: C.red,
                                 fontWeight: FontWeight.w700))),
                   ),

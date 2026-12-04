@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/app.dart';
+import 'screens/auth.dart';
 import 'screens/home.dart';
 import 'screens/profile.dart';
 import 'screens/trips.dart';
@@ -53,12 +56,19 @@ class _SplashState extends State<Splash> {
     super.initState();
     Future.delayed(const Duration(milliseconds: 1400), () {
       if (!mounted) return;
-      Navigator.pushReplacement(
-          context,
+      void go(Widget page, [BuildContext? from]) => Navigator.pushReplacement(
+          from ?? context,
           PageRouteBuilder(
-              pageBuilder: (_, _, _) => const Shell(),
+              pageBuilder: (_, _, _) => page,
               transitionsBuilder: (_, a, _, child) =>
                   FadeTransition(opacity: a, child: child)));
+      // First launch asks to sign in or continue as a guest; a visitor sent
+      // from the website with a search goes straight to it.
+      if (app.onboarded || app.signedIn || launchParams.isNotEmpty) {
+        go(const Shell());
+      } else {
+        go(LoginPage(first: true, onDone: (c) => go(const Shell(), c)));
+      }
     });
   }
 
@@ -78,8 +88,31 @@ class _SplashState extends State<Splash> {
   }
 }
 
-class Shell extends StatelessWidget {
+class Shell extends StatefulWidget {
   const Shell({super.key});
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  late final AppLifecycleListener _life;
+  Timer? _timer;
+
+  // Booking updates are fetched when the app comes back to the screen and
+  // every two minutes while it is open.
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(onResume: app.sync);
+    _timer = Timer.periodic(const Duration(minutes: 2), (_) => app.sync());
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

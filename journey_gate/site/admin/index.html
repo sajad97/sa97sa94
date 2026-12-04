@@ -13,12 +13,12 @@
   --muted: #6C7B8D; --line: #E2E7ED; --green: #2E8B62; --green-soft: #E6F4EC;
   --red: #C0473F; --red-soft: #FBECEA;
 }
-@font-face { font-family: "Tajawal"; src: url("/lp/Tajawal-Regular.ttf"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Tajawal"; src: url("/lp/Tajawal-Medium.ttf"); font-weight: 500; font-display: swap; }
-@font-face { font-family: "Tajawal"; src: url("/lp/Tajawal-Bold.ttf"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Tajawal"; src: url("/lp/Tajawal-ExtraBold.ttf"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "Almarai"; src: url("/lp/Almarai-Light.ttf"); font-weight: 300; font-display: swap; }
+@font-face { font-family: "Almarai"; src: url("/lp/Almarai-Regular.ttf"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Almarai"; src: url("/lp/Almarai-Bold.ttf"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Almarai"; src: url("/lp/Almarai-ExtraBold.ttf"); font-weight: 800; font-display: swap; }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: "Tajawal", system-ui, sans-serif; color: var(--ink); background: var(--bg); font-size: 15px; line-height: 1.6; }
+body { margin: 0; font-family: "Almarai", system-ui, sans-serif; color: var(--ink); background: var(--bg); font-size: 15px; line-height: 1.6; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
@@ -118,9 +118,35 @@ td .sub { color: var(--muted); font-size: 12.5px; }
 .field { margin-bottom: 12px; }
 .coderow { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
 .coderow input:last-of-type { flex: 0 0 90px; }
+.tabs-view section { }
+.who { font-size: 13px; opacity: .85; }
+.who b { display: block; font-size: 14px; opacity: 1; }
+.ticket { border: 1px dashed var(--line); border-radius: 14px; padding: 12px 14px; margin: 12px 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ticket .grow { flex: 1; min-width: 160px; }
+.ticket small { display: block; color: var(--muted); }
+.fare { background: var(--blue-soft); border-radius: 14px; padding: 10px 14px; font-size: 13.5px; margin: 12px 0; }
+.fare p { margin: 2px 0; }
+.list { width: 100%; }
+.list td, .list th { padding: 10px 14px; }
+.role { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 20px; background: var(--blue-soft); color: var(--navy); }
+.role.owner { background: var(--gold-soft); color: #7d6c3c; }
+.off { opacity: .5; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.secret { display: flex; align-items: center; gap: 8px; font-size: 13.5px; margin: 4px 0; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); flex: none; }
+.dot.on { background: var(--green); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+.seg button { border: 0; background: #fff; padding: 9px 16px; font-weight: 700; }
+.seg button.on { background: var(--navy); color: #fff; }
+.form-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.form-row > * { flex: 1 1 150px; }
+.more { display: block; margin: 14px auto; }
+tbody tr.plain { cursor: default; }
+tbody tr.plain:hover { background: transparent; }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 20px; border-radius: 12px; font-weight: 700; z-index: 20; }
 
 @media (max-width: 800px) {
+  .grid2 { grid-template-columns: 1fr; }
   .stats { grid-template-columns: 1fr 1fr; }
   .settings { grid-template-columns: 1fr; }
   nav { margin-inline-start: 0; order: 3; width: 100%; }
@@ -134,7 +160,8 @@ td .sub { color: var(--muted); font-size: 12.5px; }
   <form id="loginForm">
     <img src="/lp/logo_mark.png" alt="">
     <h1>لوحة إدارة بوابة الرحلة</h1>
-    <p>أدخل كلمة المرور للمتابعة</p>
+    <p>سجّل الدخول بحساب الموظف</p>
+    <input id="user" placeholder="اسم المستخدم" autocomplete="username" autocapitalize="none" spellcheck="false" required style="margin-bottom:8px">
     <input type="password" id="pass" placeholder="كلمة المرور" autocomplete="current-password" required>
     <button class="btn block" id="loginBtn">دخول</button>
     <div class="err" id="loginErr" role="alert"></div>
@@ -147,9 +174,12 @@ td .sub { color: var(--muted); font-size: 12.5px; }
       <div class="brand"><img src="/lp/logo_mark.png" alt=""><div>بوابة الرحلة<small>لوحة الإدارة</small></div></div>
       <nav>
         <button data-view="bookings" class="on">الحجوزات</button>
-        <button data-view="settings">الإعدادات</button>
+        <button data-view="staff" data-owner>الموظفون</button>
+        <button data-view="audit" data-owner>سجل التغييرات</button>
+        <button data-view="settings" data-owner>الإعدادات</button>
       </nav>
       <div class="spacer"></div>
+      <div class="who" id="who"></div>
       <button class="btn ghost small" id="refresh">تحديث</button>
       <button class="btn ghost small" id="logout">خروج</button>
     </div>
@@ -186,6 +216,37 @@ td .sub { color: var(--muted); font-size: 12.5px; }
       </div>
     </section>
 
+    <section id="view-staff" hidden>
+      <div class="card panel" style="margin-bottom:18px">
+        <h3>إضافة موظف</h3>
+        <p>«مالك» يدير كل شيء، و«موظف حجوزات» يرى الحجوزات ويغيّر حالتها ويرفع التذاكر فقط.</p>
+        <form id="staffForm" class="form-row" autocomplete="off">
+          <input id="sf-name" placeholder="الاسم" required>
+          <input id="sf-user" placeholder="اسم المستخدم (إنكليزي)" class="num" autocapitalize="none" spellcheck="false" required pattern="[a-zA-Z0-9._-]{3,40}">
+          <input id="sf-pass" type="password" placeholder="كلمة المرور (8 أحرف أو أكثر)" minlength="8" required autocomplete="new-password">
+          <select id="sf-role"><option value="agent">موظف حجوزات</option><option value="owner">مالك</option></select>
+          <button class="btn">إضافة</button>
+        </form>
+      </div>
+      <div class="card tablewrap">
+        <table class="list">
+          <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>الحالة</th><th></th></tr></thead>
+          <tbody id="staffRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="view-audit" hidden>
+      <div class="card tablewrap">
+        <table class="list">
+          <thead><tr><th>الوقت</th><th>الموظف</th><th>العملية</th><th>على</th><th>التفاصيل</th></tr></thead>
+          <tbody id="auditRows"></tbody>
+        </table>
+        <div class="empty" id="auditEmpty" hidden><b>لا يوجد سجل بعد</b></div>
+      </div>
+      <button class="btn ghost small more" id="auditMore" hidden>عرض الأقدم</button>
+    </section>
+
     <section id="view-settings" hidden>
       <div class="settings">
         <div class="card panel">
@@ -201,6 +262,29 @@ td .sub { color: var(--muted); font-size: 12.5px; }
           <div id="codes"></div>
           <button class="btn ghost small" id="addCode">+ إضافة رمز</button>
         </div>
+        <div class="card panel">
+          <h3>أسعار الطيران</h3>
+          <p>«تجريبية» تعرض أسعاراً تقديرية من التطبيق. «حقيقية» تجلب العروض من Duffel وتحوّلها إلى الدينار بالأسعار أدناه مع نسبة الربح.</p>
+          <div class="seg" id="priceSource"><button data-v="mock">تجريبية</button><button data-v="live">حقيقية</button></div>
+          <div class="grid2">
+            <div class="field"><label for="fx-USD">سعر الدولار (د.ع)</label><input id="fx-USD" class="num" type="number" min="1"></div>
+            <div class="field"><label for="fx-EUR">سعر اليورو (د.ع)</label><input id="fx-EUR" class="num" type="number" min="1"></div>
+            <div class="field"><label for="fx-GBP">سعر الجنيه الإسترليني (د.ع)</label><input id="fx-GBP" class="num" type="number" min="1"></div>
+            <div class="field"><label for="st-markup">نسبة الربح %</label><input id="st-markup" class="num" type="number" min="0" max="50" step="0.5"></div>
+          </div>
+        </div>
+        <div class="card panel">
+          <h3>الإشعارات</h3>
+          <p>إشعار تيليغرام للموظفين عند كل حجز جديد، ورسائل واتساب للزبون برمز الدخول وتحديثات الحجز.</p>
+          <div class="field"><label for="st-tg">معرّف محادثة تيليغرام (Chat ID)</label>
+            <div style="display:flex;gap:8px"><input id="st-tg" class="num" placeholder="-1001234567890"><button class="btn ghost small" id="tgTest" type="button">تجربة</button></div></div>
+          <div class="grid2">
+            <div class="field"><label for="st-wa-otp">قالب واتساب لرمز الدخول</label><input id="st-wa-otp" class="num" placeholder="otp"></div>
+            <div class="field"><label for="st-wa-upd">قالب واتساب لتحديث الحجز</label><input id="st-wa-upd" class="num" placeholder="booking_update"></div>
+          </div>
+          <label>المفاتيح السرية على السيرفر</label>
+          <div id="secrets"></div>
+        </div>
       </div>
       <button class="btn" id="saveSettings" style="margin-top:18px">حفظ الإعدادات</button>
     </section>
@@ -214,51 +298,108 @@ td .sub { color: var(--muted); font-size: 12.5px; }
 const $ = (id) => document.getElementById(id);
 const STATUS = { active: 'قيد المراجعة', confirmed: 'مؤكد', issued: 'تم الإصدار', canceled: 'ملغى' };
 const TYPE = { flight: 'طيران', hotel: 'فنادق', visa: 'فيزا', esim: 'eSIM' };
-let pass = sessionStorage.getItem('jg_admin') || '';
-let bookings = [], statusFilter = '', openId = null;
+let token = sessionStorage.getItem('jg_admin_token') || '';
+let me = null;
+let bookings = [], statusFilter = '', openId = null, seen = null;
 
 // Customer-entered text is always inserted as text, never as HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => Number(n).toLocaleString('en-US');
 const day = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`; };
 const stamp = (iso) => { const d = new Date(iso); return `${day(iso)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const kb = (n) => n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`;
 
 function toast(msg) {
   const el = $('toast'); el.textContent = msg; el.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2600);
 }
 
-async function call(path, method = 'GET', body) {
-  const r = await fetch('/api/admin' + path, {
-    method,
-    headers: { Authorization: 'Bearer ' + pass, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (r.status === 401) { logout(); throw new Error('كلمة المرور غير صحيحة'); }
-  if (r.status === 503) throw new Error('لم تُضبط كلمة مرور الإدارة على السيرفر بعد');
-  if (!r.ok) throw new Error('تعذّر تنفيذ الطلب، حاول مرة أخرى');
-  return r.json();
-}
+const ERRORS = {
+  'wrong username or password': 'اسم المستخدم أو كلمة المرور غير صحيحة',
+  'too many attempts': 'محاولات كثيرة، حاول بعد 15 دقيقة',
+  'admin password is not set': 'لم تُضبط كلمة مرور الإدارة على السيرفر بعد',
+  'owners only': 'هذه العملية للمالك فقط',
+  'username taken': 'اسم المستخدم مستخدم من قبل',
+  'invalid username': 'اسم المستخدم: 3 أحرف إنكليزية أو أرقام على الأقل',
+  'password must be at least 8 characters': 'كلمة المرور 8 أحرف على الأقل',
+  'not a pdf': 'الملف ليس PDF',
+  'file must be under 10 MB': 'حجم الملف يجب أن يكون أقل من 10 MB',
+  'TELEGRAM_BOT_TOKEN is not set': 'لم يُضبط مفتاح بوت تيليغرام على السيرفر',
+  'chat id is not set': 'احفظ معرّف المحادثة أولاً',
+};
 
-function logout() {
-  pass = ''; sessionStorage.removeItem('jg_admin');
+async function call(path, method = 'GET', body, raw) {
+  const headers = { Authorization: 'Bearer ' + token };
+  if (body && !raw) headers['Content-Type'] = 'application/json';
+  if (raw) Object.assign(headers, raw);
+  const r = await fetch('/api/admin' + path, { method, headers, body: raw ? body : body ? JSON.stringify(body) : undefined });
+  if (r.status === 401 && path !== '/login') { logout(true); throw new Error('انتهت الجلسة، سجّل الدخول مجدداً'); }
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    throw new Error(ERRORS[e.error] || 'تعذّر تنفيذ الطلب، حاول مرة أخرى');
+  }
+  return r;
+}
+const api = async (...a) => (await call(...a)).json();
+
+function logout(expired) {
+  if (!expired && token) call('/logout', 'POST').catch(() => {});
+  token = ''; me = null; sessionStorage.removeItem('jg_admin_token');
   $('shell').hidden = true; $('login').hidden = false; $('overlay').hidden = true;
 }
 
-async function load() {
-  bookings = (await call('/bookings')).bookings;
+async function start() {
+  me = await api('/me');
+  $('who').innerHTML = `<b>${esc(me.name)}</b>${me.role === 'owner' ? 'مالك' : 'موظف حجوزات'}`;
+  document.querySelectorAll('[data-owner]').forEach((b) => (b.hidden = me.role !== 'owner'));
   $('login').hidden = true; $('shell').hidden = false;
-  render();
+  await load();
 }
+
+async function load() {
+  bookings = (await api('/bookings')).bookings;
+  const ids = new Set(bookings.map((b) => b.id));
+  if (seen) {
+    const fresh = bookings.filter((b) => !seen.has(b.id));
+    if (fresh.length) alertNew(fresh);
+  }
+  seen = ids;
+  render();
+  if (openId && !$('overlay').hidden) openDrawer(openId);
+}
+
+// A new booking while the panel is open: a toast, the tab title, a short
+// tone and, if allowed, a system notification.
+function alertNew(list) {
+  toast(list.length === 1 ? `حجز جديد ${list[0].id}` : `${list.length} حجوزات جديدة`);
+  try {
+    const ctx = new AudioContext(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; g.gain.value = .08; o.connect(g).connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + .25);
+  } catch { /* sound is optional */ }
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification('حجز جديد — بوابة الرحلة', { body: list.map((b) => `${b.id} · ${b.title}`).join('\n'), icon: '/lp/logo_mark.png' });
+  }
+}
+
+setInterval(() => { if (token && !document.hidden) load().catch(() => {}); }, 30000);
+document.addEventListener('visibilitychange', () => {
+  const n = bookings.filter((b) => b.status === 'active').length;
+  document.title = `${n && document.hidden ? `(${n}) ` : ''}لوحة الإدارة — بوابة الرحلة`;
+});
 
 $('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  pass = $('pass').value; $('loginErr').textContent = ''; $('loginBtn').disabled = true;
-  try { await load(); sessionStorage.setItem('jg_admin', pass); $('pass').value = ''; }
-  catch (err) { $('loginErr').textContent = err instanceof TypeError ? 'تعذّر الاتصال بالسيرفر' : err.message; }
+  $('loginErr').textContent = ''; $('loginBtn').disabled = true;
+  try {
+    const r = await (await call('/login', 'POST', { username: $('user').value.trim(), password: $('pass').value })).json();
+    token = r.token; sessionStorage.setItem('jg_admin_token', token); $('pass').value = '';
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+    await start();
+  } catch (err) { $('loginErr').textContent = err instanceof TypeError ? 'تعذّر الاتصال بالسيرفر' : err.message; }
   $('loginBtn').disabled = false;
 });
-$('logout').onclick = logout;
+$('logout').onclick = () => logout();
 $('refresh').onclick = () => load().then(() => toast('تم التحديث')).catch((e) => toast(e.message));
 
 // ---------------------------------------------------------------- bookings
@@ -317,6 +458,12 @@ function openDrawer(id) {
       <div><span>وقت الطلب</span><b class="num">${stamp(b.created_at)}</b></div>
     </div>
     ${b.lines.length ? `<div class="lines">${b.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : ''}
+    ${(b.extra?.fares || []).length ? `<div class="fare"><b>عروض Duffel (للحجز من لوحة Duffel)</b>${b.extra.fares.map((f) => `<p class="num">${esc(f.flight)} · ${esc(f.offer)} · ${esc(f.currency)} ${esc(f.amount)}${f.expires ? ` · ينتهي ${stamp(f.expires)}` : ''}</p>`).join('')}</div>` : ''}
+    <div class="ticket">
+      <div class="grow">${b.ticket ? `<b>التذكرة: ${esc(b.ticket.name)}</b><small class="num">${kb(b.ticket.size)} · ${stamp(b.ticket.at)}</small>` : '<b>لا توجد تذكرة بعد</b><small>ارفع ملف PDF ليحمّله الزبون من «رحلاتي»</small>'}</div>
+      ${b.ticket ? '<button class="btn ghost small" data-act="ticket-view">عرض</button><button class="btn ghost small" data-act="ticket-del">حذف</button>' : ''}
+      <label class="btn small" style="margin:0;color:#fff;cursor:pointer">${b.ticket ? 'استبدال' : 'رفع PDF'}<input type="file" accept="application/pdf" id="ticketFile" hidden></label>
+    </div>
     <label>حالة الحجز</label>
     <div class="setstatus">${Object.entries(STATUS).map(([k, v]) => `<button data-status="${k}" class="${k === b.status ? 'on' : ''}">${v}</button>`).join('')}</div>
     <label for="note">ملاحظة داخلية (لا تظهر للزبون)</label>
@@ -331,9 +478,8 @@ function openDrawer(id) {
 
 async function patch(body, done) {
   try {
-    const { booking } = await call('/bookings/' + openId, 'PATCH', body);
-    bookings[bookings.findIndex((x) => x.id === booking.id)] = booking;
-    render(); openDrawer(booking.id); toast(done);
+    const { booking } = await api('/bookings/' + openId, 'PATCH', body);
+    updated(booking, done);
   } catch (e) { toast(e.message); }
 }
 
@@ -342,7 +488,37 @@ $('drawer').onclick = (e) => {
   if (s) patch({ status: s.dataset.status }, 'تم تغيير الحالة');
   else if (a?.dataset.act === 'note') patch({ note: $('note').value }, 'تم حفظ الملاحظة');
   else if (a?.dataset.act === 'close') $('overlay').hidden = true;
+  else if (a?.dataset.act === 'ticket-view') viewTicket();
+  else if (a?.dataset.act === 'ticket-del' && confirm('حذف التذكرة؟ لن يتمكن الزبون من تحميلها.')) {
+    api('/bookings/' + openId + '/ticket', 'DELETE').then(({ booking }) => updated(booking, 'تم حذف التذكرة')).catch((e) => toast(e.message));
+  }
 };
+
+function updated(booking, msg) {
+  bookings[bookings.findIndex((x) => x.id === booking.id)] = booking;
+  render(); openDrawer(booking.id); toast(msg);
+}
+
+$('drawer').addEventListener('change', async (e) => {
+  if (e.target.id !== 'ticketFile') return;
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 10 * 1024 * 1024) return toast('حجم الملف يجب أن يكون أقل من 10 MB');
+  toast('جارٍ رفع التذكرة…');
+  try {
+    const { booking } = await api('/bookings/' + openId + '/ticket', 'PUT', f,
+      { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(f.name) });
+    updated(booking, 'تم رفع التذكرة وإشعار الزبون');
+  } catch (err) { toast(err.message); }
+});
+
+async function viewTicket() {
+  const w = window.open('', '_blank');
+  try {
+    const blob = await (await call('/bookings/' + openId + '/ticket')).blob();
+    const url = URL.createObjectURL(blob);
+    if (w) w.location = url; else location.href = url;
+  } catch (e) { w?.close(); toast(e.message); }
+}
 $('overlay').onclick = (e) => { if (e.target === $('overlay')) $('overlay').hidden = true; };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('overlay').hidden = true; });
 
@@ -364,12 +540,27 @@ function codeRow(code = '', pct = '') {
   $('codes').append(row);
 }
 
+let priceSource = 'mock';
+function setSource(v) {
+  priceSource = v;
+  document.querySelectorAll('#priceSource button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+}
+$('priceSource').onclick = (e) => { const b = e.target.closest('button'); if (b) setSource(b.dataset.v); };
+
 async function loadSettings() {
-  const s = await call('/settings');
+  const s = await api('/settings');
   $('st-wa').value = s.whatsapp; $('st-phone').value = s.phone; $('st-email').value = s.email;
   $('codes').innerHTML = '';
   Object.entries(s.codes).forEach(([c, p]) => codeRow(c, p));
+  setSource(s.price_source);
+  for (const c of ['USD', 'EUR', 'GBP']) $('fx-' + c).value = s.fx[c] ?? '';
+  $('st-markup').value = s.markup;
+  $('st-tg').value = s.telegram_chat_id; $('st-wa-otp').value = s.wa_otp_template; $('st-wa-upd').value = s.wa_update_template;
+  $('secrets').innerHTML = [['duffel', 'DUFFEL_TOKEN — أسعار الطيران الحقيقية'], ['telegram', 'TELEGRAM_BOT_TOKEN — إشعارات الموظفين'], ['whatsapp', 'WHATSAPP_TOKEN و WHATSAPP_PHONE_ID — رمز الدخول ورسائل الزبون']]
+    .map(([k, l]) => `<div class="secret"><span class="dot ${s.secrets[k] ? 'on' : ''}"></span><span class="num">${l}</span><span style="color:var(--muted)">${s.secrets[k] ? 'مضبوط' : 'غير مضبوط'}</span></div>`).join('');
+  if (priceSource === 'live' && !s.secrets.duffel) toast('الأسعار الحقيقية لن تعمل قبل ضبط DUFFEL_TOKEN');
 }
+$('tgTest').onclick = () => api('/telegram/test', 'POST').then(() => toast('أُرسلت رسالة تجربة')).catch((e) => toast(e.message));
 $('addCode').onclick = () => codeRow();
 $('saveSettings').onclick = async () => {
   const codes = {};
@@ -381,20 +572,86 @@ $('saveSettings').onclick = async () => {
   }
   if (!$('st-wa').value.trim() || !$('st-phone').value.trim()) return toast('أدخل رقم الواتساب ورقم الهاتف');
   try {
-    await call('/settings', 'PUT', { whatsapp: $('st-wa').value, phone: $('st-phone').value, email: $('st-email').value, codes });
+    const fx = {};
+    for (const c of ['USD', 'EUR', 'GBP']) if (Number($('fx-' + c).value) > 0) fx[c] = Number($('fx-' + c).value);
+    await api('/settings', 'PUT', {
+      whatsapp: $('st-wa').value, phone: $('st-phone').value, email: $('st-email').value, codes,
+      price_source: priceSource, fx, markup: Number($('st-markup').value),
+      telegram_chat_id: $('st-tg').value, wa_otp_template: $('st-wa-otp').value, wa_update_template: $('st-wa-upd').value,
+    });
     await loadSettings(); toast('تم حفظ الإعدادات');
   } catch (e) { toast(e.message); }
 };
 
 document.querySelector('nav').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
+  const v = b.dataset.view;
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-  $('view-bookings').hidden = b.dataset.view !== 'bookings';
-  $('view-settings').hidden = b.dataset.view !== 'settings';
-  if (b.dataset.view === 'settings') loadSettings().catch((err) => toast(err.message));
+  for (const name of ['bookings', 'staff', 'audit', 'settings']) $('view-' + name).hidden = name !== v;
+  const show = { settings: loadSettings, staff: loadStaff, audit: () => loadAudit(false) }[v];
+  if (show) show().catch((err) => toast(err.message));
 };
 
-if (pass) load().catch(() => {});
+// ------------------------------------------------------------------- staff
+const ROLE = { owner: 'مالك', agent: 'موظف حجوزات' };
+let staff = [];
+async function loadStaff() {
+  staff = (await api('/staff')).staff;
+  $('staffRows').innerHTML = staff.map((u) => `
+    <tr class="plain ${u.active ? '' : 'off'}" data-id="${u.id}">
+      <td><b>${esc(u.name)}</b></td>
+      <td class="num">${esc(u.username)}</td>
+      <td><span class="role ${u.role}">${ROLE[u.role]}</span></td>
+      <td>${u.active ? 'فعّال' : 'موقوف'}</td>
+      <td style="text-align:end;white-space:nowrap">${u.id === 0 ? '<span class="sub" style="color:var(--muted)">الحساب الرئيسي (كلمة المرور من السيرفر)</span>' : `
+        <button class="btn ghost small" data-s="role">${u.role === 'owner' ? 'اجعله موظف حجوزات' : 'اجعله مالكاً'}</button>
+        <button class="btn ghost small" data-s="pass">كلمة مرور جديدة</button>
+        <button class="btn ghost small" data-s="active">${u.active ? 'إيقاف' : 'تفعيل'}</button>`}</td>
+    </tr>`).join('');
+}
+$('staffRows').onclick = async (e) => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  const u = staff.find((x) => x.id === +b.closest('tr').dataset.id);
+  let body;
+  if (b.dataset.s === 'role') body = { role: u.role === 'owner' ? 'agent' : 'owner' };
+  if (b.dataset.s === 'active') {
+    if (u.active && !confirm(`إيقاف حساب ${u.name}؟ سيُسجَّل خروجه فوراً.`)) return;
+    body = { active: !u.active };
+  }
+  if (b.dataset.s === 'pass') {
+    const p = prompt(`كلمة مرور جديدة لـ ${u.name} (8 أحرف على الأقل)`);
+    if (!p) return;
+    body = { password: p };
+  }
+  try { await api('/staff/' + u.id, 'PATCH', body); await loadStaff(); toast('تم الحفظ'); } catch (err) { toast(err.message); }
+};
+$('staffForm').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await api('/staff', 'POST', { name: $('sf-name').value, username: $('sf-user').value, password: $('sf-pass').value, role: $('sf-role').value });
+    e.target.reset(); await loadStaff(); toast('تمت إضافة الموظف');
+  } catch (err) { toast(err.message); }
+};
+
+// ------------------------------------------------------------------- audit
+const ACTION = {
+  login: 'تسجيل دخول', status: 'تغيير الحالة', note: 'ملاحظة', ticket: 'رفع تذكرة', ticket_delete: 'حذف تذكرة',
+  staff_add: 'إضافة موظف', staff_edit: 'تعديل موظف', settings: 'تعديل الإعدادات',
+};
+let audit = [];
+async function loadAudit(more) {
+  const before = more && audit.length ? audit[audit.length - 1].id : 0;
+  const { entries } = await api('/audit' + (before ? '?before=' + before : ''));
+  audit = more ? audit.concat(entries) : entries;
+  $('auditEmpty').hidden = audit.length > 0;
+  $('auditMore').hidden = entries.length < 200;
+  $('auditRows').innerHTML = audit.map((a) => `
+    <tr class="plain"><td class="num sub">${stamp(a.at)}</td><td>${esc(a.staff_name)}</td><td>${ACTION[a.action] || esc(a.action)}</td>
+      <td class="num">${esc(a.target)}</td><td>${esc(a.detail)}</td></tr>`).join('');
+}
+$('auditMore').onclick = () => loadAudit(true).catch((e) => toast(e.message));
+
+if (token) start().catch(() => logout(true));
 </script>
 </body>
 </html>

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/api.dart';
 import '../core/app.dart';
 import '../widgets/common.dart';
+import 'auth.dart';
 import 'checkout.dart';
 import 'flights.dart';
 
@@ -106,6 +108,7 @@ class ProfileTab extends StatelessWidget {
                 app.userName = name.text.trim();
                 app.userPhone = phone.text.trim();
                 app.save();
+                if (app.signedIn) Api.saveName(app.userName);
                 Navigator.pop(context);
               }),
             ]),
@@ -152,14 +155,27 @@ class ProfileTab extends StatelessWidget {
                             color: Colors.white,
                             fontSize: 18,
                             fontWeight: FontWeight.w800)),
-                    Text(
-                        app.userPhone.isEmpty
-                            ? t('أضف بياناتك لتسريع الحجز',
-                                'Add your details for faster booking')
-                            : app.userPhone,
-                        style: TextStyle(
-                            color: Colors.white.withValues(alpha: .8),
-                            fontSize: 13)),
+                    Row(children: [
+                      Flexible(
+                        child: Text(
+                            app.signedIn
+                                ? '+${app.accountPhone}'
+                                : app.userPhone.isEmpty
+                                    ? t('أضف بياناتك لتسريع الحجز',
+                                        'Add your details for faster booking')
+                                    : app.userPhone,
+                            textDirection:
+                                app.signedIn ? TextDirection.ltr : null,
+                            style: TextStyle(
+                                color: Colors.white.withValues(alpha: .8),
+                                fontSize: 13)),
+                      ),
+                      if (app.signedIn) ...[
+                        const SizedBox(width: 5),
+                        const Icon(Icons.verified_rounded,
+                            size: 15, color: C.gold),
+                      ],
+                    ]),
                   ]),
             ),
             IconButton(
@@ -170,9 +186,44 @@ class ProfileTab extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(children: [
+            if (!app.signedIn) ...[
+              AppCard(
+                color: C.goldSoft,
+                border: C.goldSoft,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(t('أنت تتصفح كضيف', 'You are browsing as a guest'),
+                          style: const TextStyle(
+                              fontSize: 15.5, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 4),
+                      Text(
+                          t('سجّل دخولك برقم هاتفك لتصلك حجوزاتك وتذاكرك على أي جهاز.',
+                              'Sign in with your phone to get your bookings and tickets on any device.'),
+                          style:
+                              const TextStyle(color: C.muted, fontSize: 13)),
+                      const SizedBox(height: 12),
+                      PrimaryButton(t('تسجيل الدخول', 'Sign in'),
+                          icon: Icons.login_rounded,
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const LoginPage()))),
+                    ]),
+              ),
+              const SizedBox(height: 12),
+            ],
             AppCard(
               padding: EdgeInsets.zero,
               child: Column(children: [
+                _tile(Icons.notifications_none_rounded,
+                    t('الإشعارات', 'Notifications'),
+                    trailing: app.unread > 0 ? '${app.unread}' : null,
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const NoticesPage()))),
+                const Divider(indent: 56),
                 _tile(Icons.groups_rounded,
                     t('المسافرون المحفوظون', 'Saved travelers'),
                     trailing: '${app.travelers.length}',
@@ -210,6 +261,30 @@ class ProfileTab extends StatelessWidget {
                                 'Your world, your gateway to travel'))
                           ],
                         )),
+                if (app.signedIn) ...[
+                  const Divider(indent: 56),
+                  _tile(Icons.logout_rounded, t('تسجيل الخروج', 'Sign out'),
+                      onTap: () async {
+                    final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (c) => AlertDialog(
+                              title: Text(t('تسجيل الخروج؟', 'Sign out?')),
+                              content: Text(t(
+                                  'تبقى حجوزاتك محفوظة في حسابك وتعود عند تسجيل الدخول.',
+                                  'Your bookings stay in your account and come back when you sign in.')),
+                              actions: [
+                                TextButton(
+                                    onPressed: () => Navigator.pop(c, false),
+                                    child: Text(t('إلغاء', 'Cancel'))),
+                                TextButton(
+                                    onPressed: () => Navigator.pop(c, true),
+                                    child: Text(t('خروج', 'Sign out'),
+                                        style: const TextStyle(color: C.red))),
+                              ],
+                            ));
+                    if (ok == true) await app.signOut();
+                  }),
+                ],
               ]),
             ),
             const SizedBox(height: 26),
@@ -263,7 +338,7 @@ class SavedTravelersPage extends StatelessWidget {
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: Text(t('إضافة مسافر', 'Add traveler'),
             style: const TextStyle(
-                fontFamily: 'Tajawal', fontWeight: FontWeight.w700)),
+                fontFamily: 'Almarai', fontWeight: FontWeight.w700)),
       ),
       body: ListenableBuilder(
         listenable: app,

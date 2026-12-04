@@ -1,0 +1,79 @@
+// Database schema. Tables are created on first use and new columns are added
+// to databases made by earlier versions, so a deploy never needs a manual step.
+
+const TABLES = [
+  `CREATE TABLE IF NOT EXISTS bookings (
+    id TEXT PRIMARY KEY, key TEXT NOT NULL, type TEXT NOT NULL,
+    title TEXT NOT NULL, subtitle TEXT NOT NULL, date TEXT NOT NULL,
+    amount INTEGER NOT NULL, method TEXT NOT NULL, lines TEXT NOT NULL,
+    name TEXT NOT NULL, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
+    note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  'CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS ticket_chunks (booking_id TEXT NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (booking_id, idx))',
+  `CREATE TABLE IF NOT EXISTS staff (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+    role TEXT NOT NULL, pass TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
+  'CREATE TABLE IF NOT EXISTS staff_sessions (token_hash TEXT PRIMARY KEY, staff_id INTEGER NOT NULL, expires INTEGER NOT NULL)',
+  `CREATE TABLE IF NOT EXISTS audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, staff_id INTEGER NOT NULL,
+    staff_name TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL)`,
+  'CREATE TABLE IF NOT EXISTS customers (phone TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, last_login TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS customer_sessions (token_hash TEXT PRIMARY KEY, phone TEXT NOT NULL, expires INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS otp (phone TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, booking_id TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY, count INTEGER NOT NULL, window_start INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS notifications_booking ON notifications (booking_id)',
+];
+
+// Columns added after the first release.
+const COLUMNS = [
+  "ALTER TABLE bookings ADD COLUMN customer_phone TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE bookings ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'",
+  "ALTER TABLE bookings ADD COLUMN ticket_name TEXT NOT NULL DEFAULT ''",
+  'ALTER TABLE bookings ADD COLUMN ticket_size INTEGER NOT NULL DEFAULT 0',
+  "ALTER TABLE bookings ADD COLUMN ticket_at TEXT NOT NULL DEFAULT ''",
+];
+
+let ready = false;
+
+export async function prepare(db) {
+  if (ready) return;
+  await db.batch(TABLES.map((s) => db.prepare(s)));
+  const { results } = await db.prepare('PRAGMA table_info(bookings)').all();
+  const have = new Set(results.map((c) => c.name));
+  for (const sql of COLUMNS) {
+    if (!have.has(sql.split(' ')[5])) await db.prepare(sql).run();
+  }
+  await db.prepare('CREATE INDEX IF NOT EXISTS bookings_customer ON bookings (customer_phone)').run();
+  ready = true;
+}
+
+export const DEFAULT_SETTINGS = {
+  whatsapp: '9647700000000',
+  phone: '+9647700000000',
+  email: 'info@journeygate.app',
+  codes: { GATE10: 10 },
+  // Flight prices: 'mock' uses the app's sample fares, 'live' asks Duffel.
+  price_source: 'mock',
+  fx: { USD: 1310, EUR: 1420, GBP: 1660 }, // IQD for one unit of each currency
+  markup: 5, // percent added to live fares
+  telegram_chat_id: '',
+  wa_otp_template: 'otp',
+  wa_update_template: '',
+};
+
+export async function getSettings(db) {
+  const row = await db.prepare("SELECT v FROM settings WHERE k = 'main'").first();
+  return { ...DEFAULT_SETTINGS, ...(row ? JSON.parse(row.v) : {}) };
+}
+
+/** A booking as the admin panel and the app see it: no key, parsed fields. */
+export const bookingOut = (r, withKey = false) => ({
+  id: r.id, type: r.type, title: r.title, subtitle: r.subtitle, date: r.date,
+  amount: r.amount, method: r.method, lines: JSON.parse(r.lines), name: r.name,
+  phone: r.phone, status: r.status, note: r.note, created_at: r.created_at,
+  updated_at: r.updated_at, customer_phone: r.customer_phone,
+  extra: JSON.parse(r.extra || '{}'),
+  ticket: r.ticket_size ? { name: r.ticket_name, size: r.ticket_size, at: r.ticket_at } : null,
+  ...(withKey ? { key: r.key } : {}),
+});

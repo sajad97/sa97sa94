@@ -52,7 +52,7 @@ class PrimaryButton extends StatelessWidget {
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           textStyle: const TextStyle(
-              fontFamily: 'Tajawal', fontSize: 16, fontWeight: FontWeight.w700),
+              fontFamily: 'Almarai', fontSize: 16, fontWeight: FontWeight.w700),
         ),
         child: busy
             ? const SizedBox(
@@ -513,7 +513,7 @@ void toast(BuildContext context, String msg) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-        content: Text(msg, style: const TextStyle(fontFamily: 'Tajawal')),
+        content: Text(msg, style: const TextStyle(fontFamily: 'Almarai')),
         behavior: SnackBarBehavior.floating,
         backgroundColor: C.navyDark));
 }

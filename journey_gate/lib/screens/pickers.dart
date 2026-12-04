@@ -120,7 +120,7 @@ class _AirportPickerState extends State<AirportPicker> {
               backgroundColor: C.goldSoft,
               side: BorderSide.none,
               labelStyle: const TextStyle(
-                  fontFamily: 'Tajawal',
+                  fontFamily: 'Almarai',
                   fontWeight: FontWeight.w700,
                   color: C.navy),
               onPressed: () => Navigator.pop(context, airportOf(code)),
@@ -472,7 +472,7 @@ Future<Pax?> pickPax(BuildContext context, Pax current) {
                           backgroundColor: C.bg,
                           side: BorderSide.none,
                           labelStyle: TextStyle(
-                              fontFamily: 'Tajawal',
+                              fontFamily: 'Almarai',
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
                               color: p.cabin == i ? Colors.white : C.ink),

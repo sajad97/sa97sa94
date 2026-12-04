@@ -39,6 +39,11 @@ class Flight {
     this.baggage = 30,
     this.refundable = true,
     this.seatsLeft = 9,
+    this.offer,
+    this.total,
+    this.arrAt,
+    this.bags,
+    this.fare,
   });
   final Airline airline;
   final String number, from, to;
@@ -47,9 +52,60 @@ class Flight {
   final String? via;
   final bool refundable;
 
-  DateTime get arr => dep.add(Duration(minutes: minutes));
+  /// Set for live fares: the supplier's offer id, the price in IQD for all
+  /// travelers, the local arrival time, checked bags (pieces) and the
+  /// supplier's own amount, kept for the agency.
+  final String? offer;
+  final int? total;
+  final DateTime? arrAt;
+  final int? bags;
+  final Map<String, dynamic>? fare;
+  bool get live => offer != null;
+
+  String get baggageLabel => bags == null
+      ? '$baggage ${t('كغ', 'kg')}'
+      : bags == 0
+          ? t('بدون حقيبة مسجّلة', 'No checked bag')
+          : t('$bags حقيبة مسجّلة', '$bags checked bag${bags! > 1 ? 's' : ''}');
+
+  DateTime get arr => arrAt ?? dep.add(Duration(minutes: minutes));
   bool get direct => via == null;
   int get dayShift => dateOnly(arr).difference(dateOnly(dep)).inDays;
+}
+
+const _tints = [0xFF1D3F65, 0xFF2E7D5B, 0xFF8C6B3F, 0xFFB8323A, 0xFF2F6FA8, 0xFF6B2545, 0xFF1F7A72];
+
+/// A flight from the server's live search.
+Flight liveFlight(Map<String, dynamic> j) {
+  final code = '${j['airline']['code']}';
+  final known = airlines.where((a) => a.code == code);
+  final name = '${j['airline']['name']}';
+  return Flight(
+    airline: known.isNotEmpty
+        ? known.first
+        : Airline(code, name, name, '', _tints[code.hashCode % _tints.length]),
+    number: j['number'],
+    from: j['from'],
+    to: j['to'],
+    dep: DateTime.parse(j['dep']),
+    arrAt: DateTime.parse(j['arr']),
+    minutes: j['minutes'],
+    price: j['total'],
+    total: j['total'],
+    via: j['via'],
+    layover: j['layover'] ?? 0,
+    bags: j['bags'],
+    refundable: j['refundable'] == true,
+    seatsLeft: 9,
+    offer: j['offer'],
+    fare: {
+      'offer': j['offer'],
+      'amount': j['amount'],
+      'currency': j['currency'],
+      'expires': j['expires'],
+      'flight': j['number'],
+    },
+  );
 }
 
 int _seed(String a, String b, DateTime d) {

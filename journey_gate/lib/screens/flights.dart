@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/api.dart';
 import '../core/app.dart';
 import '../data/mock.dart';
 import '../data/places.dart';
@@ -28,15 +29,18 @@ class FlightSearch {
   /// Adult fare for one flight in the chosen cabin.
   int fareOf(int base) =>
       (base * _cabinFactor[pax.cabin] / 1000).round() * 1000;
-  int fare(Flight f) => fareOf(f.price);
+  /// Live fares already cover every traveler and the cabin.
+  int fare(Flight f) => f.total ?? fareOf(f.price);
+  bool isLive(List<Flight> fs) => fs.isNotEmpty && fs.every((f) => f.live);
 
   int adultTotal(List<Flight> fs) => fs.fold(0, (s, f) => s + fare(f));
   int childTotal(List<Flight> fs) =>
       (adultTotal(fs) * .75 / 1000).round() * 1000;
   int infantTotal(List<Flight> fs) =>
       (adultTotal(fs) * .1 / 1000).round() * 1000;
-  int total(List<Flight> fs) =>
-      adultTotal(fs) * pax.adults +
+  int total(List<Flight> fs) => isLive(fs)
+      ? adultTotal(fs)
+      : adultTotal(fs) * pax.adults +
       childTotal(fs) * pax.children +
       infantTotal(fs) * pax.infants;
 }
@@ -58,6 +62,7 @@ class ResultsPage extends StatefulWidget {
 
 class _ResultsPageState extends State<ResultsPage> {
   bool loading = true;
+  bool live = false;
   int sort = 0; // 0 cheapest, 1 earliest, 2 fastest
   bool directOnly = false;
   String? airline;
@@ -83,10 +88,22 @@ class _ResultsPageState extends State<ResultsPage> {
 
   Future<void> _load() async {
     setState(() => loading = true);
-    await Future.delayed(const Duration(milliseconds: 900));
+    final p = widget.search.pax;
+    final offers = await Api.flights(
+        from: leg.from!,
+        to: leg.to!,
+        date: leg.date!,
+        adults: p.adults,
+        children: p.children,
+        infants: p.infants,
+        cabin: p.cabin);
     if (!mounted) return;
     setState(() {
-      all = genFlights(leg.from!, leg.to!, leg.date!);
+      // Sample fares are used while live prices are off or unreachable.
+      live = offers != null;
+      all = live
+          ? [for (final o in offers!) liveFlight(o as Map<String, dynamic>)]
+          : genFlights(leg.from!, leg.to!, leg.date!);
       airline = null;
       loading = false;
     });
@@ -152,6 +169,18 @@ class _ResultsPageState extends State<ResultsPage> {
           const LinearProgressIndicator(
               minHeight: 3, color: C.gold, backgroundColor: C.goldSoft),
         if (!loading && all.isNotEmpty) _filters(),
+        if (!loading && all.isNotEmpty && !live)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+                color: C.goldSoft, borderRadius: BorderRadius.circular(12)),
+            child: Text(
+                t('أسعار تقديرية، يؤكد فريقنا السعر النهائي بعد الحجز',
+                    'Estimated fares; our team confirms the final price after booking'),
+                style: const TextStyle(fontSize: 12.5, color: C.ink)),
+          ),
         Expanded(
           child: loading
               ? const Skeleton()
@@ -179,6 +208,7 @@ class _ResultsPageState extends State<ResultsPage> {
                       itemBuilder: (_, i) => FlightCard(
                           flight: shown[i],
                           price: s.fare(shown[i]),
+                          travelers: shown[i].live ? s.pax.total : 1,
                           best: sort == 0 && i == 0,
                           onTap: () => _pick(shown[i])),
                     ),
@@ -203,7 +233,8 @@ class _ResultsPageState extends State<ResultsPage> {
         itemBuilder: (_, i) {
           final d = start.add(Duration(days: i));
           final on = d == leg.date;
-          final p = cheapestOn(leg.from!, leg.to!, d);
+          // Sample prices would mislead next to live ones.
+          final p = live ? null : cheapestOn(leg.from!, leg.to!, d);
           return GestureDetector(
             onTap: on
                 ? null
@@ -263,7 +294,7 @@ class _ResultsPageState extends State<ResultsPage> {
             backgroundColor: Colors.white,
             side: BorderSide(color: on ? C.navy : C.line),
             labelStyle: TextStyle(
-                fontFamily: 'Tajawal',
+                fontFamily: 'Almarai',
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
                 color: on ? Colors.white : C.ink),
@@ -282,7 +313,7 @@ class _ResultsPageState extends State<ResultsPage> {
                 () => setState(() => directOnly = !directOnly)),
             for (final c in codes)
               chip(
-                  airlines.firstWhere((a) => a.code == c).name,
+                  all.firstWhere((f) => f.airline.code == c).airline.name,
                   airline == c,
                   () => setState(() => airline = airline == c ? null : c)),
           ]),
@@ -316,10 +347,14 @@ class FlightCard extends StatelessWidget {
       {super.key,
       required this.flight,
       required this.price,
+      this.travelers = 1,
       this.best = false,
       this.onTap});
   final Flight flight;
   final int price;
+
+  /// How many travelers [price] covers.
+  final int travelers;
   final bool best;
   final VoidCallback? onTap;
 
@@ -352,7 +387,7 @@ class FlightCard extends StatelessWidget {
         Row(children: [
           Icon(Icons.luggage_outlined, size: 16, color: C.muted),
           const SizedBox(width: 4),
-          Text('${f.baggage} ${t('كغ', 'kg')}',
+          Text(f.baggageLabel,
               style: const TextStyle(fontSize: 12.5, color: C.muted)),
           if (f.seatsLeft <= 5) ...[
             const SizedBox(width: 12),
@@ -363,9 +398,14 @@ class FlightCard extends StatelessWidget {
                     fontSize: 12, color: C.red, fontWeight: FontWeight.w700)),
           ],
           const Spacer(),
-          Text(money(price),
-              style: const TextStyle(
-                  fontSize: 17.5, fontWeight: FontWeight.w800, color: C.navy)),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(money(price),
+                style: const TextStyle(
+                    fontSize: 17.5, fontWeight: FontWeight.w800, color: C.navy)),
+            if (travelers > 1)
+              Text(t('لـ $travelers مسافرين', 'for $travelers travelers'),
+                  style: const TextStyle(fontSize: 11.5, color: C.muted)),
+          ]),
         ]),
       ]),
     );
@@ -505,7 +545,7 @@ class ReviewPage extends StatelessWidget {
                 Pax.cabins[search.pax.cabin]),
             for (final f in flights)
               _info(Icons.luggage_rounded,
-                  '${f.from}–${f.to}: ${t('أمتعة مسجّلة', 'Checked baggage')} ${f.baggage} ${t('كغ', 'kg')}'),
+                  '${f.from}–${f.to}: ${f.bags == null ? '${t('أمتعة مسجّلة', 'Checked baggage')} ' : ''}${f.baggageLabel}'),
             _info(
                 Icons.policy_outlined,
                 flights.every((f) => f.refundable)
@@ -642,7 +682,7 @@ Future<Traveler?> editTraveler(BuildContext context, [Traveler? existing]) {
                       foregroundColor: C.ink,
                       side: const BorderSide(color: C.line),
                       textStyle: const TextStyle(
-                          fontFamily: 'Tajawal', fontWeight: FontWeight.w700)),
+                          fontFamily: 'Almarai', fontWeight: FontWeight.w700)),
                   onSelectionChanged: (v) => set(() => type = v.first),
                 ),
                 const SizedBox(height: 18),
@@ -724,7 +764,7 @@ class _TravelersPageState extends State<TravelersPage> {
                 icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
                 label: Text(t('إضافة مسافر', 'Add traveler'),
                     style: const TextStyle(
-                        fontFamily: 'Tajawal', fontWeight: FontWeight.w700))),
+                        fontFamily: 'Almarai', fontWeight: FontWeight.w700))),
           ]),
           if (app.travelers.isEmpty)
             Padding(
@@ -865,6 +905,9 @@ class ConfirmPage extends StatelessWidget {
         AppCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             title(t('تفاصيل السعر', 'Price details')),
+            if (search.isLive(flights))
+              row(p.label, money(search.total(flights)))
+            else ...[
             row('${t('بالغ', 'Adult')} (${p.adults})',
                 money(search.adultTotal(flights) * p.adults)),
             if (p.children > 0)
@@ -873,6 +916,7 @@ class ConfirmPage extends StatelessWidget {
             if (p.infants > 0)
               row('${t('رضيع', 'Infant')} (${p.infants})',
                   money(search.infantTotal(flights) * p.infants)),
+            ],
             const Divider(height: 18),
             row(t('الإجمالي', 'Total'), money(search.total(flights)),
                 bold: true),
@@ -911,7 +955,7 @@ class ConfirmPage extends StatelessWidget {
             title(t('الأمتعة', 'Baggage')),
             for (final f in flights)
               Text(
-                  '${f.from}–${f.to}: ${t('أمتعة مسجّلة', 'Checked baggage')} ${f.baggage} ${t('كغ', 'kg')}',
+                  '${f.from}–${f.to}: ${f.bags == null ? '${t('أمتعة مسجّلة', 'Checked baggage')} ' : ''}${f.baggageLabel}',
                   style: const TextStyle(fontSize: 13.5, height: 1.7)),
           ]),
         ),
@@ -944,6 +988,10 @@ class ConfirmPage extends StatelessWidget {
                             '${fmtDate(flights.first.dep)} · ${p.label}',
                         date: dateOnly(flights.last.dep),
                         amount: search.total(flights),
+                        extra: {
+                          if (search.isLive(flights))
+                            'fares': [for (final f in flights) f.fare],
+                        },
                         lines: [
                           for (final f in flights)
                             '${f.airline.name} ${f.number} · ${f.from} ${fmtTime(f.dep)} $arrow ${f.to} ${fmtTime(f.arr)} · ${fmtDate(f.dep)}',

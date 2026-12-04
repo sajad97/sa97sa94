@@ -17,11 +17,13 @@ class Order {
       required this.subtitle,
       required this.date,
       required this.amount,
-      required this.lines});
+      required this.lines,
+      this.extra = const {}});
   final String type, title, subtitle;
   final DateTime date;
   final int amount;
   final List<String> lines;
+  final Map<String, dynamic> extra;
 }
 
 class PayMethod {
@@ -69,6 +71,7 @@ class _PaymentPageState extends State<PaymentPage> {
   PayMethod method = _online.first;
   final code = TextEditingController();
   final name = TextEditingController(text: app.userName);
+  // Signed-in customers book with their verified number.
   final phone = TextEditingController(text: app.userPhone);
   int discount = 0;
   bool busy = false;
@@ -127,6 +130,7 @@ class _PaymentPageState extends State<PaymentPage> {
         amount: total,
         method: method.name,
         lines: o.lines,
+        extra: o.extra,
         key: List.generate(
                 32, (_) => r.nextInt(16).toRadixString(16))
             .join());
@@ -233,7 +237,7 @@ class _PaymentPageState extends State<PaymentPage> {
                           borderRadius: BorderRadius.circular(14))),
                   child: Text(t('تطبيق', 'Apply'),
                       style: const TextStyle(
-                          fontFamily: 'Tajawal',
+                          fontFamily: 'Almarai',
                           fontWeight: FontWeight.w800))),
             ]),
           ]),
