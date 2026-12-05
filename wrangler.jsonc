@@ -5,6 +5,7 @@
   "name": "journey-gat",
   "main": "journey_gate/src/worker.js",
   "compatibility_date": "2026-11-01",
+  "keep_vars": true,
   "assets": {
     "directory": "./journey_gate/site",
     "binding": "ASSETS",
