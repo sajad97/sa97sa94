@@ -5,9 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/app.dart';
+import 'core/notify.dart';
 import 'screens/auth.dart';
 import 'screens/home.dart';
 import 'screens/profile.dart';
+import 'screens/support.dart';
 import 'screens/trips.dart';
 
 /// Lets any screen switch the bottom tab (e.g. jump to "My Trips").
@@ -16,6 +18,7 @@ final shellTab = ValueNotifier<int>(0);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await app.load();
+  await LocalNotify.init();
   app.sync();
   runApp(const JourneyGateApp());
 }
@@ -105,6 +108,14 @@ class _ShellState extends State<Shell> {
     super.initState();
     _life = AppLifecycleListener(onResume: app.sync);
     _timer = Timer.periodic(const Duration(minutes: 2), (_) => app.sync());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      LocalNotify.askPermission();
+      // The website's "live support" link opens the chat straight away.
+      if (launchParams['support'] == '1' && mounted) {
+        Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const SupportChatPage()));
+      }
+    });
   }
 
   @override

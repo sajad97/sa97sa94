@@ -6,6 +6,8 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
   "keep_vars": true,
+  // Hourly: reminders for trips that start tomorrow.
+  "triggers": { "crons": ["7 * * * *"] },
   "assets": {
     "directory": "./site",
     "binding": "ASSETS",

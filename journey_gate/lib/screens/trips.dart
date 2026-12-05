@@ -6,7 +6,7 @@ import '../core/api.dart';
 import '../core/app.dart';
 import '../main.dart';
 import '../widgets/common.dart';
-import 'checkout.dart';
+import 'support.dart';
 
 class TripsTab extends StatefulWidget {
   const TripsTab({super.key});
@@ -152,6 +152,10 @@ class _TripsTabState extends State<TripsTab> {
                   ]),
             ),
           ]),
+          if (b.trackingLabel.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _trackingStrip(b),
+          ],
           const Divider(height: 22),
           Row(children: [
             Text(b.id,
@@ -191,13 +195,101 @@ class _TripsTabState extends State<TripsTab> {
         ]),
       );
 
+  Widget _trackingStrip(Booking b) {
+    final bad = ['delayed', 'canceled', 'changed'].contains(b.tracking['state']);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+          color: bad ? const Color(0xFFFBECEA) : C.blueSoft,
+          borderRadius: BorderRadius.circular(12)),
+      child: Row(children: [
+        Icon(Icons.flight_takeoff_rounded, size: 18, color: bad ? C.red : C.navy),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(b.trackingLabel,
+              style: TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w700, color: bad ? C.red : C.navy)),
+        ),
+      ]),
+    );
+  }
+
+  /// Departures of a flight booking, from the segments saved when booking.
+  List<Map<String, dynamic>> _segments(Booking b) => [
+        for (final x in (b.extra['segments'] ?? []) as List)
+          if (x is Map) Map<String, dynamic>.from(x)
+      ];
+
+  Widget _flightStatus(Booking b) {
+    final segs = _segments(b);
+    final first = segs.isEmpty ? null : DateTime.tryParse('${segs.first['dep']}');
+    final left = first?.difference(DateTime.now());
+    return AppCard(
+      color: C.bg,
+      border: C.bg,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.radar_rounded, color: C.navy, size: 20),
+          const SizedBox(width: 8),
+          Text(t('تتبّع الرحلة', 'Flight status'),
+              style: const TextStyle(fontWeight: FontWeight.w800)),
+          const Spacer(),
+          if (left != null && !left.isNegative && b.status != 'canceled')
+            Text(
+                left.inHours >= 48
+                    ? t('بعد ${left.inDays} يوم', 'in ${left.inDays} days')
+                    : t('بعد ${left.inHours} ساعة', 'in ${left.inHours} h'),
+                style: const TextStyle(color: C.gold, fontWeight: FontWeight.w800)),
+        ]),
+        const SizedBox(height: 8),
+        if (b.trackingLabel.isNotEmpty)
+          _trackingStrip(b)
+        else
+          Text(
+              t('ستظهر هنا أي تغييرات على موعد الرحلة أو البوابة، ويصلك إشعار بها.',
+                  'Any change to the time or gate shows here, and you get a notification.'),
+              style: const TextStyle(fontSize: 13, color: C.muted)),
+        for (final x in segs) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Text('${x['airline']}${'${x['number']}'.replaceFirst('${x['airline']}', '')}',
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(fontWeight: FontWeight.w800, color: C.navy)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text('${x['from']} → ${x['to']}',
+                  textDirection: TextDirection.ltr,
+                  textAlign: app.isAr ? TextAlign.right : TextAlign.left,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            if (DateTime.tryParse('${x['dep']}') case final d?)
+              Text('${fmtShort(d)} · ${fmtTime(d)}',
+                  style: const TextStyle(fontSize: 13, color: C.muted)),
+          ]),
+        ],
+        const SizedBox(height: 6),
+        Text(
+            t('احضر للمطار قبل 3 ساعات للرحلات الدولية. المرجع النهائي لموعد الإقلاع شاشات المطار.',
+                'Be at the airport 3 hours before international flights. The airport screens have the final word.'),
+            style: const TextStyle(fontSize: 11.5, color: C.muted)),
+      ]),
+    );
+  }
+
+  Future<void> _open(Uri url, String error) async {
+    final ok = await launchUrl(url, mode: LaunchMode.externalApplication)
+        .catchError((_) => false);
+    if (!ok && mounted) toast(context, error);
+  }
+
   void _details(Booking b) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (context) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
           child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -220,6 +312,10 @@ class _TripsTabState extends State<TripsTab> {
                     child: Text(l,
                         style: const TextStyle(fontSize: 13.5, height: 1.4)),
                   ),
+                if (b.type == 'flight' && b.status != 'canceled') ...[
+                  const SizedBox(height: 10),
+                  _flightStatus(b),
+                ],
                 const SizedBox(height: 14),
                 if (b.ticket) ...[
                   PrimaryButton(t('تحميل التذكرة (PDF)', 'Download ticket (PDF)'),
@@ -234,11 +330,36 @@ class _TripsTabState extends State<TripsTab> {
                   }),
                   const SizedBox(height: 8),
                 ],
-                PrimaryButton(t('تواصل بخصوص الحجز', 'Contact us about it'),
-                    icon: Icons.chat_rounded,
+                if (b.key.isNotEmpty) ...[
+                  OutlinedButton.icon(
+                    onPressed: () => _open(Api.invoiceUrl(b),
+                        t('تعذّر فتح الفاتورة', 'Could not open the invoice')),
+                    style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        side: const BorderSide(color: C.line),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14))),
+                    icon: const Icon(Icons.receipt_long_rounded, color: C.navy),
+                    label: Text(t('الفاتورة (PDF)', 'Invoice (PDF)'),
+                        style: const TextStyle(
+                            fontFamily: 'Almarai',
+                            color: C.navy,
+                            fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                PrimaryButton(t('تواصل مع الدعم بخصوص الحجز', 'Chat with us about it'),
+                    icon: Icons.support_agent_rounded,
                     gold: true,
-                    onTap: () => sendWhatsApp(context, bookingMessage(b))),
-                if (b.bucket == 'active') ...[
+                    onTap: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                      this.context,
+                      MaterialPageRoute(
+                          builder: (_) => SupportChatPage(
+                              about: t('بخصوص الحجز ${b.id}: ', 'About booking ${b.id}: '))));
+                }),
+                if (b.bucket == 'active' && b.status != 'issued') ...[
                   const SizedBox(height: 6),
                   Center(
                     child: TextButton(

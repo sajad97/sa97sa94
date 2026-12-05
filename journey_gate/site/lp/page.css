@@ -1,0 +1,26 @@
+/* Shared look of the text pages (terms, privacy, refunds) and the invoice. */
+@font-face { font-family: "Almarai"; src: url("/lp/Almarai-Regular.ttf"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Almarai"; src: url("/lp/Almarai-Bold.ttf"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Almarai"; src: url("/lp/Almarai-ExtraBold.ttf"); font-weight: 800; font-display: swap; }
+:root { --navy: #1D3F65; --navy-deep: #142D49; --gold: #A3915F; --gold-soft: #F6F1E4; --bg: #F3F5F8; --ink: #14263B; --muted: #6C7B8D; --line: #E2E7ED; --green: #2E8B62; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Almarai", system-ui, sans-serif; color: var(--ink); background: var(--bg); line-height: 1.85; font-size: 16px; }
+a { color: var(--navy); }
+.top { background: var(--navy-deep); }
+.top .in { max-width: 860px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; gap: 16px; }
+.top img { height: 40px; background: #fff; border-radius: 10px; padding: 4px 10px; }
+.top nav { margin-inline-start: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.top nav a { color: rgba(255,255,255,.8); text-decoration: none; font-size: 14px; font-weight: 700; padding: 6px 12px; border-radius: 9px; }
+.top nav a.on, .top nav a:hover { background: rgba(255,255,255,.14); color: #fff; }
+article { max-width: 860px; margin: 26px auto 60px; padding: 34px 38px; background: #fff; border: 1px solid var(--line); border-radius: 20px; }
+h1 { font-size: 28px; margin: 0 0 4px; color: var(--navy-deep); }
+.upd { color: var(--muted); font-size: 14px; margin: 0 0 22px; }
+h2 { font-size: 19px; margin: 28px 0 6px; color: var(--navy); }
+p, li { margin: 6px 0; }
+ul { padding-inline-start: 22px; }
+.note { background: var(--gold-soft); border-radius: 14px; padding: 12px 16px; font-size: 14.5px; }
+table.t { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 15px; }
+table.t th, table.t td { border: 1px solid var(--line); padding: 9px 12px; text-align: start; vertical-align: top; }
+table.t th { background: var(--bg); }
+.foot { text-align: center; color: var(--muted); font-size: 13.5px; margin: -40px 0 40px; }
+@media (max-width: 600px) { article { padding: 24px 18px; margin: 14px 10px 50px; } .top nav a { padding: 6px 8px; font-size: 13px; } }

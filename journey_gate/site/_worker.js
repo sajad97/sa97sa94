@@ -20,14 +20,30 @@ var TABLES = [
   "CREATE TABLE IF NOT EXISTS otp (phone TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, booking_id TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY, count INTEGER NOT NULL, window_start INTEGER NOT NULL)",
-  "CREATE INDEX IF NOT EXISTS notifications_booking ON notifications (booking_id)"
+  "CREATE INDEX IF NOT EXISTS notifications_booking ON notifications (booking_id)",
+  // Saved travelers of a signed-in customer, kept as one JSON list.
+  "CREATE TABLE IF NOT EXISTS saved_travelers (phone TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL)",
+  // Live support: one conversation per device (or account), proven by its key.
+  `CREATE TABLE IF NOT EXISTS chats (
+    id TEXT PRIMARY KEY, key_hash TEXT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL,
+    customer_phone TEXT NOT NULL DEFAULT '', last_at TEXT NOT NULL, last_text TEXT NOT NULL,
+    unread_staff INTEGER NOT NULL DEFAULT 0, unread_customer INTEGER NOT NULL DEFAULT 0,
+    closed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, sender TEXT NOT NULL,
+    staff_name TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, at TEXT NOT NULL)`,
+  "CREATE INDEX IF NOT EXISTS chat_messages_chat ON chat_messages (chat_id, id)"
 ];
 var COLUMNS = [
   "ALTER TABLE bookings ADD COLUMN customer_phone TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE bookings ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'",
   "ALTER TABLE bookings ADD COLUMN ticket_name TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE bookings ADD COLUMN ticket_size INTEGER NOT NULL DEFAULT 0",
-  "ALTER TABLE bookings ADD COLUMN ticket_at TEXT NOT NULL DEFAULT ''"
+  "ALTER TABLE bookings ADD COLUMN ticket_at TEXT NOT NULL DEFAULT ''",
+  // Flight status set by the agency: {state, time, gate, terminal, note, at}.
+  "ALTER TABLE bookings ADD COLUMN tracking TEXT NOT NULL DEFAULT '{}'",
+  // When the "your trip is tomorrow" reminder went out.
+  "ALTER TABLE bookings ADD COLUMN reminded_at TEXT NOT NULL DEFAULT ''"
 ];
 var ready = false;
 async function prepare(db) {
@@ -53,6 +69,10 @@ var DEFAULT_SETTINGS = {
   markup: 5,
   // percent added to live fares
   telegram_chat_id: "",
+  // Shown on invoices.
+  company_name: "\u0628\u0648\u0627\u0628\u0629 \u0627\u0644\u0631\u062D\u0644\u0629 \u0644\u0644\u0633\u0641\u0631 \u0648\u0627\u0644\u0633\u064A\u0627\u062D\u0629",
+  company_address: "\u0627\u0644\u0639\u0631\u0627\u0642",
+  tax_id: "",
   wa_otp_template: "otp",
   wa_update_template: ""
 };
@@ -77,6 +97,7 @@ var bookingOut = (r, withKey = false) => ({
   updated_at: r.updated_at,
   customer_phone: r.customer_phone,
   extra: JSON.parse(r.extra || "{}"),
+  tracking: JSON.parse(r.tracking || "{}"),
   ticket: r.ticket_size ? { name: r.ticket_name, size: r.ticket_size, at: r.ticket_at } : null,
   ...withKey ? { key: r.key } : {}
 });
@@ -251,16 +272,139 @@ var newBookingText = (b, origin) => [
   `${Number(b.amount).toLocaleString("en-US")} \u062F.\u0639 \xB7 ${b.method}`,
   `${origin}/admin/`
 ].join("\n");
+var FLIGHT_STATE_AR = {
+  on_time: "\u0641\u064A \u0645\u0648\u0639\u062F\u0647\u0627",
+  delayed: "\u0645\u062A\u0623\u062E\u0631\u0629",
+  boarding: "\u0628\u062F\u0623 \u0627\u0644\u0635\u0639\u0648\u062F",
+  departed: "\u0623\u0642\u0644\u0639\u062A",
+  landed: "\u0647\u0628\u0637\u062A",
+  canceled: "\u0623\u064F\u0644\u063A\u064A\u062A \u0627\u0644\u0631\u062D\u0644\u0629",
+  changed: "\u062A\u063A\u064A\u0651\u0631 \u0627\u0644\u0645\u0648\u0639\u062F"
+};
+function trackingText(tr) {
+  if (!tr) return "";
+  return [
+    FLIGHT_STATE_AR[tr.state] || "",
+    tr.time ? `\u0627\u0644\u0645\u0648\u0639\u062F ${tr.time.replace("T", " ")}` : "",
+    tr.terminal ? `\u0635\u0627\u0644\u0629 ${tr.terminal}` : "",
+    tr.gate ? `\u0628\u0648\u0627\u0628\u0629 ${tr.gate}` : "",
+    tr.note || ""
+  ].filter(Boolean).join(" \xB7 ");
+}
 async function notifyCustomer(env, db, settings, booking, kind) {
   await db.prepare("INSERT INTO notifications (booking_id, kind, at) VALUES (?, ?, ?)").bind(booking.id, kind, now()).run();
   const to = booking.customer_phone || booking.phone_norm;
   if (!whatsappReady(env) || !settings.wa_update_template || !to) return;
-  const what = kind === "ticket" ? "\u062A\u0630\u0643\u0631\u062A\u0643 \u062C\u0627\u0647\u0632\u0629 \u0644\u0644\u062A\u062D\u0645\u064A\u0644 \u0645\u0646 \u0627\u0644\u062A\u0637\u0628\u064A\u0642" : `\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u062C\u0632: ${STATUS_AR[kind] || kind}`;
+  const what = {
+    ticket: "\u062A\u0630\u0643\u0631\u062A\u0643 \u062C\u0627\u0647\u0632\u0629 \u0644\u0644\u062A\u062D\u0645\u064A\u0644 \u0645\u0646 \u0627\u0644\u062A\u0637\u0628\u064A\u0642",
+    flight: `\u062A\u062D\u062F\u064A\u062B \u0639\u0644\u0649 \u0631\u062D\u0644\u062A\u0643: ${trackingText(booking.tracking_new)}`,
+    reminder: "\u0631\u062D\u0644\u062A\u0643 \u063A\u062F\u0627\u064B\u060C \u062A\u0623\u0643\u062F \u0645\u0646 \u062C\u0648\u0627\u0632\u0643 \u0648\u0648\u0635\u0648\u0644\u0643 \u0644\u0644\u0645\u0637\u0627\u0631 \u0642\u0628\u0644 3 \u0633\u0627\u0639\u0627\u062A"
+  }[kind] || `\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u062C\u0632: ${STATUS_AR[kind] || kind}`;
   try {
     await whatsappTemplate(env, to, settings.wa_update_template, [booking.id, what]);
   } catch (e) {
     console.error("whatsapp update", e);
   }
+}
+
+// src/support.js
+var MAX_TEXT = 2e3;
+async function chatOf(db, id, key) {
+  if (!/^C[a-f0-9]{16}$/.test(id) || key.length < 16) return null;
+  const c = await db.prepare("SELECT * FROM chats WHERE id = ?").bind(id).first();
+  return c && await sameSecret(await sha256(key), c.key_hash) ? c : null;
+}
+var messagesOf = async (db, chatId, after = 0) => (await db.prepare("SELECT id, sender, staff_name, text, at FROM chat_messages WHERE chat_id = ? AND id > ? ORDER BY id LIMIT 300").bind(chatId, after).all()).results;
+var chatOut = (c) => ({
+  id: c.id,
+  name: c.name,
+  phone: c.phone,
+  customer_phone: c.customer_phone,
+  last_at: c.last_at,
+  last_text: c.last_text,
+  unread: c.unread_staff,
+  closed: !!c.closed,
+  created_at: c.created_at
+});
+async function customerSupport(request, env, ctx, path, url, body, me) {
+  const db = env.DB;
+  const method = request.method;
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  if (path === "/support" && method === "GET") {
+    const p = url.searchParams;
+    const c = await chatOf(db, str(p.get("chat"), 17), str(p.get("key"), 64));
+    if (!c) return json({ messages: [], unread: 0 });
+    const messages = await messagesOf(db, c.id, +p.get("after") || 0);
+    if (p.get("peek") !== "1" && c.unread_customer) {
+      await db.prepare("UPDATE chats SET unread_customer = 0 WHERE id = ?").bind(c.id).run();
+    }
+    return json({ messages, unread: p.get("peek") === "1" ? c.unread_customer : 0 });
+  }
+  if (path === "/support" && method === "POST") {
+    const id = str(body.chat, 17), key = str(body.key, 64);
+    const text = str(body.text, MAX_TEXT);
+    if (!/^C[a-f0-9]{16}$/.test(id) || key.length < 16 || !text) return fail(400, "invalid message");
+    if (!await allow(db, `chat:${id}`, 30, 600) || !await allow(db, `chatip:${ip}`, 60, 3600)) {
+      return fail(429, "too many messages");
+    }
+    const t = now();
+    const name = str(body.name, 80) || me?.name || "\u0632\u0627\u0626\u0631";
+    const phone = str(body.phone, 30);
+    let c = await db.prepare("SELECT * FROM chats WHERE id = ?").bind(id).first();
+    if (c && !await sameSecret(await sha256(key), c.key_hash)) return fail(403, "not your chat");
+    const quiet = !c || c.closed || Date.parse(c.last_at) < Date.now() - 15 * 6e4;
+    if (!c) {
+      await db.prepare(`INSERT INTO chats (id, key_hash, name, phone, customer_phone, last_at, last_text, unread_staff, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`).bind(id, await sha256(key), name, phone, me?.phone || "", t, "", t).run();
+    }
+    await db.batch([
+      db.prepare("INSERT INTO chat_messages (chat_id, sender, text, at) VALUES (?, 'customer', ?, ?)").bind(id, text, t),
+      db.prepare(`UPDATE chats SET name = ?, phone = CASE WHEN ? = '' THEN phone ELSE ? END,
+        customer_phone = CASE WHEN ? = '' THEN customer_phone ELSE ? END,
+        last_at = ?, last_text = ?, unread_staff = unread_staff + 1, closed = 0 WHERE id = ?`).bind(name, phone, phone, me?.phone || "", me?.phone || "", t, text.slice(0, 200), id)
+    ]);
+    if (quiet) {
+      ctx.waitUntil(getSettings(db).then((s) => telegram(env, s, `\u{1F4AC} \u0631\u0633\u0627\u0644\u0629 \u062F\u0639\u0645 \u0645\u0646 ${name}${phone ? ` \xB7 ${phone}` : ""}
+${text.slice(0, 300)}
+${url.origin}/admin/#support`)));
+    }
+    return json({ ok: true, messages: await messagesOf(db, id, +body.after || 0) });
+  }
+  return null;
+}
+async function adminSupport(request, env, path, url, body, me, log2) {
+  const db = env.DB;
+  const method = request.method;
+  if (path === "/support" && method === "GET") {
+    const { results } = await db.prepare("SELECT * FROM chats ORDER BY last_at DESC LIMIT 300").all();
+    return json({ chats: results.map(chatOut) });
+  }
+  const m = path.match(/^\/support\/(C[a-f0-9]{16})(\/close)?$/);
+  if (!m) return null;
+  const c = await db.prepare("SELECT * FROM chats WHERE id = ?").bind(m[1]).first();
+  if (!c) return fail(404, "not found");
+  if (!m[2] && method === "GET") {
+    if (c.unread_staff) await db.prepare("UPDATE chats SET unread_staff = 0 WHERE id = ?").bind(c.id).run();
+    return json({ chat: chatOut({ ...c, unread_staff: 0 }), messages: await messagesOf(db, c.id, +url.searchParams.get("after") || 0) });
+  }
+  if (!m[2] && method === "POST") {
+    const text = str(body.text, MAX_TEXT);
+    if (!text) return fail(400, "empty message");
+    const t = now();
+    await db.batch([
+      db.prepare("INSERT INTO chat_messages (chat_id, sender, staff_name, text, at) VALUES (?, 'staff', ?, ?, ?)").bind(c.id, me.name, text, t),
+      db.prepare("UPDATE chats SET last_at = ?, last_text = ?, unread_customer = unread_customer + 1, unread_staff = 0, closed = 0 WHERE id = ?").bind(t, text.slice(0, 200), c.id)
+    ]);
+    await log2(db, me, "support_reply", c.name, text.slice(0, 200));
+    return json({ messages: await messagesOf(db, c.id, +body.after || 0) });
+  }
+  if (m[2] && method === "POST") {
+    const closed = body.closed === false ? 0 : 1;
+    await db.prepare("UPDATE chats SET closed = ?, unread_staff = 0 WHERE id = ?").bind(closed, c.id).run();
+    await log2(db, me, closed ? "support_close" : "support_open", c.name);
+    return json({ ok: true });
+  }
+  return fail(404, "not found");
 }
 
 // src/customer.js
@@ -273,7 +417,45 @@ async function customerOf(request, db) {
   if (!row || row.expires < Date.now()) return null;
   return db.prepare("SELECT phone, name FROM customers WHERE phone = ?").bind(row.phone).first();
 }
-var forCustomer = (r) => ({ ...bookingOut(r, true), note: void 0 });
+var forCustomer = (r) => {
+  const b = bookingOut(r, true);
+  delete b.extra.fares;
+  return { ...b, note: void 0 };
+};
+async function invoiceData(db, row) {
+  const s = await getSettings(db);
+  const b = forCustomer(row);
+  delete b.key;
+  return {
+    number: `INV-${row.id.slice(2)}`,
+    issued_at: row.created_at,
+    paid: row.status === "confirmed" || row.status === "issued",
+    booking: b,
+    company: {
+      name: s.company_name,
+      address: s.company_address,
+      tax_id: s.tax_id,
+      phone: s.phone,
+      whatsapp: s.whatsapp,
+      email: s.email
+    }
+  };
+}
+function cleanTravelers(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 30).map((x) => ({
+    id: str(x?.id, 30),
+    first: str(x?.first, 60),
+    last: str(x?.last, 60),
+    passport: str(x?.passport, 20),
+    type: ["adult", "child", "infant"].includes(x?.type) ? x.type : "adult",
+    gender: ["M", "F"].includes(x?.gender) ? x.gender : "",
+    birth: str(x?.birth, 10),
+    nationality: str(x?.nationality, 40),
+    expiry: str(x?.expiry, 10),
+    updated: Number(x?.updated) || 0
+  })).filter((x) => x.id && x.first);
+}
 async function readTicket(db, id) {
   const { results } = await db.prepare("SELECT data FROM ticket_chunks WHERE booking_id = ? ORDER BY idx").bind(id).all();
   return new Blob(results.map((r) => new Uint8Array(r.data)), { type: "application/pdf" });
@@ -400,6 +582,23 @@ async function customerApi(request, env, ctx, path, url) {
     ).bind(me.phone).all();
     return json({ bookings: results.map(forCustomer) });
   }
+  if (path === "/me/travelers" && (method === "GET" || method === "PUT")) {
+    const me = await customerOf(request, db);
+    if (!me) return fail(401, "signed out");
+    const row = await db.prepare("SELECT data FROM saved_travelers WHERE phone = ?").bind(me.phone).first();
+    let list = row ? JSON.parse(row.data) : [];
+    if (method === "PUT") {
+      const byId = new Map(list.map((x) => [x.id, x]));
+      for (const x of cleanTravelers(body.travelers)) {
+        if (!byId.has(x.id) || (byId.get(x.id).updated || 0) <= x.updated) byId.set(x.id, x);
+      }
+      const removed = new Set(Array.isArray(body.removed) ? body.removed.map((x) => str(x, 30)) : []);
+      list = [...byId.values()].filter((x) => !removed.has(x.id)).slice(0, 30);
+      await db.prepare(`INSERT INTO saved_travelers (phone, data, updated_at) VALUES (?, ?, ?)
+        ON CONFLICT(phone) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`).bind(me.phone, JSON.stringify(list), now()).run();
+    }
+    return json({ travelers: list });
+  }
   if (path === "/me/claim" && method === "POST") {
     const me = await customerOf(request, db);
     if (!me) return fail(401, "signed out");
@@ -424,7 +623,7 @@ async function customerApi(request, env, ctx, path, url) {
     const lines = Array.isArray(body.lines) ? body.lines.slice(0, 40).map((l) => str(l, 300)) : [];
     const amount = Number.isInteger(body.amount) && body.amount >= 0 ? body.amount : -1;
     const extra = JSON.stringify(body.extra && typeof body.extra === "object" ? body.extra : {});
-    if (!/^JG[A-Z0-9]{6}$/.test(b.id) || b.key.length < 16 || !TYPES.includes(b.type) || !b.title || !b.name || !b.phone || amount < 0 || extra.length > 4e3 || Number.isNaN(Date.parse(b.date))) {
+    if (!/^JG[A-Z0-9]{6}$/.test(b.id) || b.key.length < 16 || !TYPES.includes(b.type) || !b.title || !b.name || !b.phone || amount < 0 || extra.length > 12e3 || Number.isNaN(Date.parse(b.date))) {
       return fail(400, "invalid booking");
     }
     if (!await allow(db, `book:${ip}`, 30, 3600)) return fail(429, "too many bookings");
@@ -459,12 +658,13 @@ async function customerApi(request, env, ctx, path, url) {
   }
   if (path === "/bookings/status" && method === "POST") {
     const items = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
-    const statuses = {}, tickets = {}, ids = [];
+    const statuses = {}, tickets = {}, tracking = {}, ids = [];
     for (const it of items) {
-      const row = await db.prepare("SELECT id, status, ticket_size FROM bookings WHERE id = ? AND key = ?").bind(str(it.id, 12), str(it.key, 64)).first();
+      const row = await db.prepare("SELECT id, status, ticket_size, tracking FROM bookings WHERE id = ? AND key = ?").bind(str(it.id, 12), str(it.key, 64)).first();
       if (!row) continue;
       statuses[row.id] = row.status;
       tickets[row.id] = row.ticket_size > 0;
+      tracking[row.id] = JSON.parse(row.tracking || "{}");
       ids.push(row.id);
     }
     let notifications = [];
@@ -475,7 +675,7 @@ async function customerApi(request, env, ctx, path, url) {
       ).bind(...ids).all();
       notifications = results;
     }
-    return json({ statuses, tickets, notifications });
+    return json({ statuses, tickets, tracking, notifications });
   }
   if (path === "/bookings/cancel" && method === "POST") {
     const row = await db.prepare("SELECT * FROM bookings WHERE id = ? AND key = ?").bind(str(body.id, 12), str(body.key, 64)).first();
@@ -489,23 +689,99 @@ ${row.name} \xB7 ${row.phone}`)));
     }
     return json({ ok: true });
   }
-  const tm = path.match(/^\/bookings\/(JG[A-Z0-9]{6})\/ticket$/);
+  const tm = path.match(/^\/bookings\/(JG[A-Z0-9]{6})\/(ticket|invoice)$/);
   if (tm && method === "GET") {
     const row = await db.prepare("SELECT * FROM bookings WHERE id = ?").bind(tm[1]).first();
     const key = url.searchParams.get("key") || "";
     const me = row && !key ? await customerOf(request, db) : null;
     const mine = row && (key && await sameSecret(key, row.key) || me && me.phone === row.customer_phone);
-    if (!mine || !row.ticket_size) return fail(404, "not found");
+    if (!mine) return fail(404, "not found");
+    if (tm[2] === "invoice") return json(await invoiceData(db, row));
+    if (!row.ticket_size) return fail(404, "not found");
     return ticketResponse(db, row, url.searchParams.has("view"));
+  }
+  if (path.startsWith("/support")) {
+    return customerSupport(request, env, ctx, path, url, body, await customerOf(request, db));
   }
   return null;
 }
 
+// src/reports.js
+var DAY2 = `substr(datetime(created_at, '+3 hours'), 1, 10)`;
+var PAID = `status IN ('confirmed', 'issued')`;
+var isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
+function shift(day, days) {
+  const d = /* @__PURE__ */ new Date(day + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+async function summary(db, from, to) {
+  return db.prepare(`SELECT COUNT(*) AS count,
+      COALESCE(SUM(CASE WHEN ${PAID} THEN amount END), 0) AS revenue,
+      COALESCE(SUM(CASE WHEN ${PAID} THEN 1 END), 0) AS paid,
+      COALESCE(SUM(CASE WHEN status = 'active' THEN 1 END), 0) AS pending,
+      COALESCE(SUM(CASE WHEN status = 'active' THEN amount END), 0) AS pending_value,
+      COALESCE(SUM(CASE WHEN status = 'canceled' THEN 1 END), 0) AS canceled
+    FROM bookings WHERE ${DAY2} BETWEEN ? AND ?`).bind(from, to).first();
+}
+async function grouped(db, field, from, to, limit = 50) {
+  const { results } = await db.prepare(`SELECT ${field} AS k, COUNT(*) AS count,
+      COALESCE(SUM(CASE WHEN ${PAID} THEN amount END), 0) AS revenue
+    FROM bookings WHERE ${DAY2} BETWEEN ? AND ? GROUP BY k ORDER BY revenue DESC, count DESC LIMIT ${limit}`).bind(from, to).all();
+  return results;
+}
+async function reports(db, url) {
+  const p = url.searchParams;
+  const today = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
+  const to = isDay(p.get("to")) ? p.get("to") : today;
+  const from = isDay(p.get("from")) ? p.get("from") : shift(to, -29);
+  if (from > to) return fail(400, "invalid period");
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
+  if (days > 731) return fail(400, "period too long");
+  const prevTo = shift(from, -1), prevFrom = shift(prevTo, -(days - 1));
+  const [now2, before, byType, byMethod, byDay, routes, staff, chats, customers] = await Promise.all([
+    summary(db, from, to),
+    summary(db, prevFrom, prevTo),
+    grouped(db, "type", from, to),
+    grouped(db, "method", from, to),
+    db.prepare(`SELECT ${DAY2} AS day, COUNT(*) AS count,
+        COALESCE(SUM(CASE WHEN ${PAID} THEN amount END), 0) AS revenue
+      FROM bookings WHERE ${DAY2} BETWEEN ? AND ? GROUP BY day ORDER BY day`).bind(from, to).all(),
+    db.prepare(`SELECT title AS k, COUNT(*) AS count,
+        COALESCE(SUM(CASE WHEN ${PAID} THEN amount END), 0) AS revenue
+      FROM bookings WHERE ${DAY2} BETWEEN ? AND ? AND type = 'flight' GROUP BY title ORDER BY count DESC, revenue DESC LIMIT 10`).bind(from, to).all(),
+    db.prepare(`SELECT staff_name AS k, COUNT(*) AS count,
+        SUM(CASE WHEN action = 'status' THEN 1 ELSE 0 END) AS statuses,
+        SUM(CASE WHEN action = 'ticket' THEN 1 ELSE 0 END) AS tickets,
+        SUM(CASE WHEN action = 'support_reply' THEN 1 ELSE 0 END) AS replies
+      FROM audit WHERE substr(datetime(at, '+3 hours'), 1, 10) BETWEEN ? AND ? AND action != 'login'
+      GROUP BY staff_name ORDER BY count DESC`).bind(from, to).all(),
+    db.prepare(`SELECT COUNT(*) AS n FROM chats WHERE substr(datetime(created_at, '+3 hours'), 1, 10) BETWEEN ? AND ?`).bind(from, to).first(),
+    db.prepare(`SELECT COUNT(*) AS n FROM customers WHERE substr(datetime(created_at, '+3 hours'), 1, 10) BETWEEN ? AND ?`).bind(from, to).first()
+  ]);
+  return json({
+    from,
+    to,
+    days,
+    previous: { from: prevFrom, to: prevTo, ...before },
+    ...now2,
+    average: now2.paid ? Math.round(now2.revenue / now2.paid) : 0,
+    by_type: byType,
+    by_method: byMethod,
+    by_day: byDay.results,
+    routes: routes.results,
+    staff: staff.results,
+    new_chats: chats.n,
+    new_customers: customers.n
+  });
+}
+
 // src/admin.js
+var FLIGHT_STATES = ["on_time", "delayed", "boarding", "departed", "landed", "canceled", "changed"];
 var STATUSES = ["active", "confirmed", "issued", "canceled"];
 var STATUS_AR2 = { active: "\u0642\u064A\u062F \u0627\u0644\u0645\u0631\u0627\u062C\u0639\u0629", confirmed: "\u0645\u0624\u0643\u062F", issued: "\u062A\u0645 \u0627\u0644\u0625\u0635\u062F\u0627\u0631", canceled: "\u0645\u0644\u063A\u0649" };
 var ROLES = ["owner", "agent"];
-var DAY2 = 864e5;
+var DAY3 = 864e5;
 var MAX_TICKET = 10 * 1024 * 1024;
 var CHUNK = 900 * 1024;
 var ROOT = { id: 0, username: "admin", name: "\u0627\u0644\u0645\u062F\u064A\u0631", role: "owner", active: 1 };
@@ -539,7 +815,7 @@ async function adminApi(request, env, ctx, path, url) {
     }
     if (!who) return fail(401, "wrong username or password");
     const token = randomHex();
-    await db.prepare("INSERT INTO staff_sessions (token_hash, staff_id, expires) VALUES (?, ?, ?)").bind(await sha256(token), who.id, Date.now() + 14 * DAY2).run();
+    await db.prepare("INSERT INTO staff_sessions (token_hash, staff_id, expires) VALUES (?, ?, ?)").bind(await sha256(token), who.id, Date.now() + 14 * DAY3).run();
     await db.prepare("DELETE FROM staff_sessions WHERE expires < ?").bind(Date.now()).run();
     await log(db, who, "login", who.username);
     return json({ token, name: who.name, role: who.role, username: who.username });
@@ -556,8 +832,38 @@ async function adminApi(request, env, ctx, path, url) {
     const { results } = await db.prepare("SELECT * FROM bookings ORDER BY created_at DESC LIMIT 3000").all();
     return json({ bookings: results.map((r) => bookingOut(r)) });
   }
-  const bm = path.match(/^\/bookings\/(JG[A-Z0-9]{6})(\/ticket)?$/);
-  if (bm) {
+  const bm = path.match(/^\/bookings\/(JG[A-Z0-9]{6})(?:\/(ticket|tracking|invoice))?$/);
+  if (bm && bm[2] === "invoice" && method === "GET") {
+    const row = await db.prepare("SELECT * FROM bookings WHERE id = ?").bind(bm[1]).first();
+    return row ? json(await invoiceData(db, row)) : fail(404, "not found");
+  }
+  if (bm && bm[2] === "tracking" && method === "PUT") {
+    const row = await db.prepare("SELECT * FROM bookings WHERE id = ?").bind(bm[1]).first();
+    if (!row) return fail(404, "not found");
+    const tr = {
+      state: FLIGHT_STATES.includes(body.state) ? body.state : "",
+      time: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(body.time || "") ? body.time : "",
+      terminal: str(body.terminal, 10),
+      gate: str(body.gate, 10),
+      note: str(body.note, 200),
+      at: now(),
+      by: me.name
+    };
+    const clear = !tr.state && !tr.time && !tr.terminal && !tr.gate && !tr.note;
+    const t = now();
+    await db.prepare("UPDATE bookings SET tracking = ?, updated_at = ? WHERE id = ?").bind(clear ? "{}" : JSON.stringify(tr), t, row.id).run();
+    await log(db, me, "tracking", row.id, clear ? "\u0645\u0633\u062D" : trackingText(tr));
+    if (!clear && body.notify !== false) {
+      await notifyCustomer(env, db, await getSettings(db), { ...row, phone_norm: normPhone(row.phone), tracking_new: tr }, "flight");
+    }
+    const fresh = await db.prepare("SELECT * FROM bookings WHERE id = ?").bind(row.id).first();
+    return json({ booking: bookingOut(fresh) });
+  }
+  if (path.startsWith("/support")) {
+    const r = await adminSupport(request, env, path, url, body, me, log);
+    if (r) return r;
+  }
+  if (bm && (!bm[2] || bm[2] === "ticket")) {
     const row = await db.prepare("SELECT * FROM bookings WHERE id = ?").bind(bm[1]).first();
     if (!row) return fail(404, "not found");
     const settings = await getSettings(db);
@@ -652,6 +958,7 @@ async function adminApi(request, env, ctx, path, url) {
     if (changes.length) await log(db, me, "staff_edit", u.username, changes.join("\u060C "));
     return json({ staff: staffOut({ ...u, name, role, active }) });
   }
+  if (path === "/reports" && method === "GET") return reports(db, url);
   if (path === "/audit" && method === "GET") {
     const before = +url.searchParams.get("before") || 0;
     const { results } = await db.prepare(
@@ -692,7 +999,10 @@ async function adminApi(request, env, ctx, path, url) {
       markup: markup >= 0 && markup <= 50 ? markup : DEFAULT_SETTINGS.markup,
       telegram_chat_id: str(body.telegram_chat_id, 40),
       wa_otp_template: str(body.wa_otp_template, 60) || DEFAULT_SETTINGS.wa_otp_template,
-      wa_update_template: str(body.wa_update_template, 60)
+      wa_update_template: str(body.wa_update_template, 60),
+      company_name: str(body.company_name, 120) || DEFAULT_SETTINGS.company_name,
+      company_address: str(body.company_address, 200),
+      tax_id: str(body.tax_id, 40)
     };
     if (!s.whatsapp || !s.phone) return fail(400, "whatsapp and phone are required");
     const before = await getSettings(db);
@@ -712,6 +1022,35 @@ async function adminApi(request, env, ctx, path, url) {
 }
 
 // src/worker.js
+function startDay(row) {
+  try {
+    const seg = JSON.parse(row.extra || "{}").segments?.[0];
+    if (seg?.dep) return String(seg.dep).slice(0, 10);
+  } catch {
+  }
+  return String(row.date).slice(0, 10);
+}
+async function sendReminders(env, at = Date.now()) {
+  const db = env.DB;
+  await prepare(db);
+  const local = new Date(at + 3 * 36e5);
+  if (local.getUTCHours() < 10) return 0;
+  const tomorrow = new Date(local.getTime() + 864e5).toISOString().slice(0, 10);
+  const { results } = await db.prepare(
+    `SELECT * FROM bookings WHERE status IN ('confirmed', 'issued') AND reminded_at = ''
+     AND substr(date, 1, 10) BETWEEN ? AND ?`
+  ).bind(local.toISOString().slice(0, 10), new Date(local.getTime() + 2 * 864e5).toISOString().slice(0, 10)).all();
+  const due = results.filter((r) => startDay(r) === tomorrow);
+  if (!due.length) return 0;
+  const settings = await getSettings(db);
+  for (const row of due) {
+    await db.prepare("UPDATE bookings SET reminded_at = ? WHERE id = ?").bind(now(), row.id).run();
+    await notifyCustomer(env, db, settings, { ...row, phone_norm: normPhone(row.phone) }, "reminder");
+  }
+  await telegram(env, settings, `\u23F0 \u0631\u062D\u0644\u0627\u062A \u0627\u0644\u063A\u062F (${due.length}):
+${due.map((r) => `${r.id} \xB7 ${r.title} \xB7 ${r.name} ${r.phone}`).join("\n")}`);
+  return due.length;
+}
 var worker_default = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -726,8 +1065,12 @@ var worker_default = {
       console.error(e);
       return fail(500, "server error");
     }
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sendReminders(env, event.scheduledTime).catch((e) => console.error("reminders", e)));
   }
 };
 export {
-  worker_default as default
+  worker_default as default,
+  sendReminders
 };

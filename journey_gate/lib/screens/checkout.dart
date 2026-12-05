@@ -253,6 +253,14 @@ class _PaymentPageState extends State<PaymentPage> {
             ]),
           ),
         ],
+        const SizedBox(height: 14),
+        Wrap(alignment: WrapAlignment.center, children: [
+          Text(t('بالضغط على «ادفع الآن» توافق على ', 'By tapping Pay now you agree to the '),
+              style: const TextStyle(fontSize: 12.5, color: C.muted)),
+          _link(t('الشروط والأحكام', 'Terms'), '/terms/'),
+          Text(t(' و', ' and '), style: const TextStyle(fontSize: 12.5, color: C.muted)),
+          _link(t('سياسة الإلغاء والاسترجاع', 'Refund policy'), '/refund/'),
+        ]),
       ]),
       bottomNavigationBar: TotalBar(
           total: total,
@@ -261,6 +269,17 @@ class _PaymentPageState extends State<PaymentPage> {
           onTap: _pay),
     );
   }
+
+  Widget _link(String label, String path) => InkWell(
+        onTap: () => launchUrl(Api.page(path), mode: LaunchMode.externalApplication)
+            .catchError((_) => false),
+        child: Text(label,
+            style: const TextStyle(
+                fontSize: 12.5,
+                color: C.navy,
+                fontWeight: FontWeight.w800,
+                decoration: TextDecoration.underline)),
+      );
 
   Widget _line(String a, String b, [Color? c]) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),

@@ -23,6 +23,18 @@ const TABLES = [
   'CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, booking_id TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY, count INTEGER NOT NULL, window_start INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS notifications_booking ON notifications (booking_id)',
+  // Saved travelers of a signed-in customer, kept as one JSON list.
+  'CREATE TABLE IF NOT EXISTS saved_travelers (phone TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL)',
+  // Live support: one conversation per device (or account), proven by its key.
+  `CREATE TABLE IF NOT EXISTS chats (
+    id TEXT PRIMARY KEY, key_hash TEXT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL,
+    customer_phone TEXT NOT NULL DEFAULT '', last_at TEXT NOT NULL, last_text TEXT NOT NULL,
+    unread_staff INTEGER NOT NULL DEFAULT 0, unread_customer INTEGER NOT NULL DEFAULT 0,
+    closed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, sender TEXT NOT NULL,
+    staff_name TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, at TEXT NOT NULL)`,
+  'CREATE INDEX IF NOT EXISTS chat_messages_chat ON chat_messages (chat_id, id)',
 ];
 
 // Columns added after the first release.
@@ -32,6 +44,10 @@ const COLUMNS = [
   "ALTER TABLE bookings ADD COLUMN ticket_name TEXT NOT NULL DEFAULT ''",
   'ALTER TABLE bookings ADD COLUMN ticket_size INTEGER NOT NULL DEFAULT 0',
   "ALTER TABLE bookings ADD COLUMN ticket_at TEXT NOT NULL DEFAULT ''",
+  // Flight status set by the agency: {state, time, gate, terminal, note, at}.
+  "ALTER TABLE bookings ADD COLUMN tracking TEXT NOT NULL DEFAULT '{}'",
+  // When the "your trip is tomorrow" reminder went out.
+  "ALTER TABLE bookings ADD COLUMN reminded_at TEXT NOT NULL DEFAULT ''",
 ];
 
 let ready = false;
@@ -58,6 +74,10 @@ export const DEFAULT_SETTINGS = {
   fx: { USD: 1310, EUR: 1420, GBP: 1660 }, // IQD for one unit of each currency
   markup: 5, // percent added to live fares
   telegram_chat_id: '',
+  // Shown on invoices.
+  company_name: 'بوابة الرحلة للسفر والسياحة',
+  company_address: 'العراق',
+  tax_id: '',
   wa_otp_template: 'otp',
   wa_update_template: '',
 };
@@ -74,6 +94,7 @@ export const bookingOut = (r, withKey = false) => ({
   phone: r.phone, status: r.status, note: r.note, created_at: r.created_at,
   updated_at: r.updated_at, customer_phone: r.customer_phone,
   extra: JSON.parse(r.extra || '{}'),
+  tracking: JSON.parse(r.tracking || '{}'),
   ticket: r.ticket_size ? { name: r.ticket_name, size: r.ticket_size, at: r.ticket_at } : null,
   ...(withKey ? { key: r.key } : {}),
 });

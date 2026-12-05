@@ -2,10 +2,13 @@
 // change log and settings. Owners can do everything; agents handle bookings.
 
 import { getSettings, bookingOut, DEFAULT_SETTINGS } from './db.js';
-import { ticketResponse } from './customer.js';
-import { notifyCustomer, telegram } from './notify.js';
+import { ticketResponse, invoiceData } from './customer.js';
+import { notifyCustomer, telegram, trackingText } from './notify.js';
+import { adminSupport } from './support.js';
+import { reports } from './reports.js';
 import { json, fail, str, now, randomHex, sha256, sameSecret, hashPassword, checkPassword, normPhone, allow, bearer } from './util.js';
 
+const FLIGHT_STATES = ['on_time', 'delayed', 'boarding', 'departed', 'landed', 'canceled', 'changed'];
 const STATUSES = ['active', 'confirmed', 'issued', 'canceled'];
 const STATUS_AR = { active: 'قيد المراجعة', confirmed: 'مؤكد', issued: 'تم الإصدار', canceled: 'ملغى' };
 const ROLES = ['owner', 'agent'];
@@ -77,8 +80,37 @@ export async function adminApi(request, env, ctx, path, url) {
     return json({ bookings: results.map((r) => bookingOut(r)) });
   }
 
-  const bm = path.match(/^\/bookings\/(JG[A-Z0-9]{6})(\/ticket)?$/);
-  if (bm) {
+  const bm = path.match(/^\/bookings\/(JG[A-Z0-9]{6})(?:\/(ticket|tracking|invoice))?$/);
+  if (bm && bm[2] === 'invoice' && method === 'GET') {
+    const row = await db.prepare('SELECT * FROM bookings WHERE id = ?').bind(bm[1]).first();
+    return row ? json(await invoiceData(db, row)) : fail(404, 'not found');
+  }
+  // The flight's status as the agency sets it; the customer is told each time.
+  if (bm && bm[2] === 'tracking' && method === 'PUT') {
+    const row = await db.prepare('SELECT * FROM bookings WHERE id = ?').bind(bm[1]).first();
+    if (!row) return fail(404, 'not found');
+    const tr = {
+      state: FLIGHT_STATES.includes(body.state) ? body.state : '',
+      time: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(body.time || '') ? body.time : '',
+      terminal: str(body.terminal, 10), gate: str(body.gate, 10), note: str(body.note, 200),
+      at: now(), by: me.name,
+    };
+    const clear = !tr.state && !tr.time && !tr.terminal && !tr.gate && !tr.note;
+    const t = now();
+    await db.prepare('UPDATE bookings SET tracking = ?, updated_at = ? WHERE id = ?')
+      .bind(clear ? '{}' : JSON.stringify(tr), t, row.id).run();
+    await log(db, me, 'tracking', row.id, clear ? 'مسح' : trackingText(tr));
+    if (!clear && body.notify !== false) {
+      await notifyCustomer(env, db, await getSettings(db), { ...row, phone_norm: normPhone(row.phone), tracking_new: tr }, 'flight');
+    }
+    const fresh = await db.prepare('SELECT * FROM bookings WHERE id = ?').bind(row.id).first();
+    return json({ booking: bookingOut(fresh) });
+  }
+  if (path.startsWith('/support')) {
+    const r = await adminSupport(request, env, path, url, body, me, log);
+    if (r) return r;
+  }
+  if (bm && (!bm[2] || bm[2] === 'ticket')) {
     const row = await db.prepare('SELECT * FROM bookings WHERE id = ?').bind(bm[1]).first();
     if (!row) return fail(404, 'not found');
     const settings = await getSettings(db);
@@ -187,6 +219,8 @@ export async function adminApi(request, env, ctx, path, url) {
     return json({ staff: staffOut({ ...u, name, role, active }) });
   }
 
+  if (path === '/reports' && method === 'GET') return reports(db, url);
+
   // -------------------------------------------------------------------- audit
   if (path === '/audit' && method === 'GET') {
     const before = +url.searchParams.get('before') || 0;
@@ -231,6 +265,9 @@ export async function adminApi(request, env, ctx, path, url) {
       telegram_chat_id: str(body.telegram_chat_id, 40),
       wa_otp_template: str(body.wa_otp_template, 60) || DEFAULT_SETTINGS.wa_otp_template,
       wa_update_template: str(body.wa_update_template, 60),
+      company_name: str(body.company_name, 120) || DEFAULT_SETTINGS.company_name,
+      company_address: str(body.company_address, 200),
+      tax_id: str(body.tax_id, 40),
     };
     if (!s.whatsapp || !s.phone) return fail(400, 'whatsapp and phone are required');
     const before = await getSettings(db);

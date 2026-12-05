@@ -5,6 +5,7 @@ import { prepare, getSettings, bookingOut } from './db.js';
 import { searchFlights } from './flights.js';
 import { sendOtp, whatsappReady, telegram, newBookingText } from './notify.js';
 import { json, fail, str, now, randomHex, sha256, otpCode, sameSecret, normPhone, allow, bearer } from './util.js';
+import { customerSupport } from './support.js';
 
 const TYPES = ['flight', 'hotel', 'visa', 'esim'];
 const DAY = 86400000;
@@ -19,8 +20,41 @@ async function customerOf(request, db) {
   return db.prepare('SELECT phone, name FROM customers WHERE phone = ?').bind(row.phone).first();
 }
 
-// What the customer may see of a booking: everything but the staff note.
-const forCustomer = (r) => ({ ...bookingOut(r, true), note: undefined });
+// What the customer may see of a booking: everything but the staff note and
+// the supplier's fare details.
+const forCustomer = (r) => {
+  const b = bookingOut(r, true);
+  delete b.extra.fares;
+  return { ...b, note: undefined };
+};
+
+/** What an invoice shows: the booking, the agency's details and a number. */
+export async function invoiceData(db, row) {
+  const s = await getSettings(db);
+  const b = forCustomer(row);
+  delete b.key;
+  return {
+    number: `INV-${row.id.slice(2)}`,
+    issued_at: row.created_at,
+    paid: row.status === 'confirmed' || row.status === 'issued',
+    booking: b,
+    company: {
+      name: s.company_name, address: s.company_address, tax_id: s.tax_id,
+      phone: s.phone, whatsapp: s.whatsapp, email: s.email,
+    },
+  };
+}
+
+// Saved traveler records: only the fields the app uses, within sane sizes.
+function cleanTravelers(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 30).map((x) => ({
+    id: str(x?.id, 30), first: str(x?.first, 60), last: str(x?.last, 60),
+    passport: str(x?.passport, 20), type: ['adult', 'child', 'infant'].includes(x?.type) ? x.type : 'adult',
+    gender: ['M', 'F'].includes(x?.gender) ? x.gender : '', birth: str(x?.birth, 10),
+    nationality: str(x?.nationality, 40), expiry: str(x?.expiry, 10), updated: Number(x?.updated) || 0,
+  })).filter((x) => x.id && x.first);
+}
 
 async function readTicket(db, id) {
   const { results } = await db.prepare('SELECT data FROM ticket_chunks WHERE booking_id = ? ORDER BY idx').bind(id).all();
@@ -162,6 +196,27 @@ export async function customerApi(request, env, ctx, path, url) {
     return json({ bookings: results.map(forCustomer) });
   }
 
+  // Saved travelers follow the account to every device. The app sends its
+  // whole list; the newest copy of each traveler wins.
+  if (path === '/me/travelers' && (method === 'GET' || method === 'PUT')) {
+    const me = await customerOf(request, db);
+    if (!me) return fail(401, 'signed out');
+    const row = await db.prepare('SELECT data FROM saved_travelers WHERE phone = ?').bind(me.phone).first();
+    let list = row ? JSON.parse(row.data) : [];
+    if (method === 'PUT') {
+      const byId = new Map(list.map((x) => [x.id, x]));
+      for (const x of cleanTravelers(body.travelers)) {
+        if (!byId.has(x.id) || (byId.get(x.id).updated || 0) <= x.updated) byId.set(x.id, x);
+      }
+      const removed = new Set(Array.isArray(body.removed) ? body.removed.map((x) => str(x, 30)) : []);
+      list = [...byId.values()].filter((x) => !removed.has(x.id)).slice(0, 30);
+      await db.prepare(`INSERT INTO saved_travelers (phone, data, updated_at) VALUES (?, ?, ?)
+        ON CONFLICT(phone) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`)
+        .bind(me.phone, JSON.stringify(list), now()).run();
+    }
+    return json({ travelers: list });
+  }
+
   // Bookings made as a guest join the account once the customer signs in.
   if (path === '/me/claim' && method === 'POST') {
     const me = await customerOf(request, db);
@@ -186,7 +241,7 @@ export async function customerApi(request, env, ctx, path, url) {
     const amount = Number.isInteger(body.amount) && body.amount >= 0 ? body.amount : -1;
     const extra = JSON.stringify(body.extra && typeof body.extra === 'object' ? body.extra : {});
     if (!/^JG[A-Z0-9]{6}$/.test(b.id) || b.key.length < 16 || !TYPES.includes(b.type) ||
-        !b.title || !b.name || !b.phone || amount < 0 || extra.length > 4000 ||
+        !b.title || !b.name || !b.phone || amount < 0 || extra.length > 12000 ||
         Number.isNaN(Date.parse(b.date))) {
       return fail(400, 'invalid booking');
     }
@@ -210,13 +265,14 @@ export async function customerApi(request, env, ctx, path, url) {
   // The app asks for the status, ticket and news of its bookings; each needs its key.
   if (path === '/bookings/status' && method === 'POST') {
     const items = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
-    const statuses = {}, tickets = {}, ids = [];
+    const statuses = {}, tickets = {}, tracking = {}, ids = [];
     for (const it of items) {
-      const row = await db.prepare('SELECT id, status, ticket_size FROM bookings WHERE id = ? AND key = ?')
+      const row = await db.prepare('SELECT id, status, ticket_size, tracking FROM bookings WHERE id = ? AND key = ?')
         .bind(str(it.id, 12), str(it.key, 64)).first();
       if (!row) continue;
       statuses[row.id] = row.status;
       tickets[row.id] = row.ticket_size > 0;
+      tracking[row.id] = JSON.parse(row.tracking || '{}');
       ids.push(row.id);
     }
     let notifications = [];
@@ -226,7 +282,7 @@ export async function customerApi(request, env, ctx, path, url) {
          ORDER BY id DESC LIMIT 100`).bind(...ids).all();
       notifications = results;
     }
-    return json({ statuses, tickets, notifications });
+    return json({ statuses, tickets, tracking, notifications });
   }
 
   if (path === '/bookings/cancel' && method === 'POST') {
@@ -241,14 +297,20 @@ export async function customerApi(request, env, ctx, path, url) {
     return json({ ok: true });
   }
 
-  const tm = path.match(/^\/bookings\/(JG[A-Z0-9]{6})\/ticket$/);
+  const tm = path.match(/^\/bookings\/(JG[A-Z0-9]{6})\/(ticket|invoice)$/);
   if (tm && method === 'GET') {
     const row = await db.prepare('SELECT * FROM bookings WHERE id = ?').bind(tm[1]).first();
     const key = url.searchParams.get('key') || '';
     const me = row && !key ? await customerOf(request, db) : null;
     const mine = row && ((key && await sameSecret(key, row.key)) || (me && me.phone === row.customer_phone));
-    if (!mine || !row.ticket_size) return fail(404, 'not found');
+    if (!mine) return fail(404, 'not found');
+    if (tm[2] === 'invoice') return json(await invoiceData(db, row));
+    if (!row.ticket_size) return fail(404, 'not found');
     return ticketResponse(db, row, url.searchParams.has('view'));
+  }
+
+  if (path.startsWith('/support')) {
+    return customerSupport(request, env, ctx, path, url, body, await customerOf(request, db));
   }
 
   return null;

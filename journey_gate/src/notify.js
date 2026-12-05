@@ -50,16 +50,33 @@ export const newBookingText = (b, origin) =>
   [`🧳 حجز جديد ${b.id}`, b.title, b.subtitle, `${b.name} · ${b.phone}`,
     `${Number(b.amount).toLocaleString('en-US')} د.ع · ${b.method}`, `${origin}/admin/`].join('\n');
 
+export const FLIGHT_STATE_AR = {
+  on_time: 'في موعدها', delayed: 'متأخرة', boarding: 'بدأ الصعود', departed: 'أقلعت',
+  landed: 'هبطت', canceled: 'أُلغيت الرحلة', changed: 'تغيّر الموعد',
+};
+
+export function trackingText(tr) {
+  if (!tr) return '';
+  return [FLIGHT_STATE_AR[tr.state] || '', tr.time ? `الموعد ${tr.time.replace('T', ' ')}` : '',
+    tr.terminal ? `صالة ${tr.terminal}` : '', tr.gate ? `بوابة ${tr.gate}` : '', tr.note || '']
+    .filter(Boolean).join(' · ');
+}
+
 /**
  * Tells the customer about a change to their booking: kind is a status
- * (confirmed, issued, canceled) or "ticket" when a ticket file was added.
+ * (confirmed, issued, canceled), "ticket" when a ticket file was added,
+ * "flight" when the flight status changed, or "reminder" the day before.
  */
 export async function notifyCustomer(env, db, settings, booking, kind) {
   await db.prepare('INSERT INTO notifications (booking_id, kind, at) VALUES (?, ?, ?)')
     .bind(booking.id, kind, now()).run();
   const to = booking.customer_phone || booking.phone_norm;
   if (!whatsappReady(env) || !settings.wa_update_template || !to) return;
-  const what = kind === 'ticket' ? 'تذكرتك جاهزة للتحميل من التطبيق' : `حالة الحجز: ${STATUS_AR[kind] || kind}`;
+  const what = {
+    ticket: 'تذكرتك جاهزة للتحميل من التطبيق',
+    flight: `تحديث على رحلتك: ${trackingText(booking.tracking_new)}`,
+    reminder: 'رحلتك غداً، تأكد من جوازك ووصولك للمطار قبل 3 ساعات',
+  }[kind] || `حالة الحجز: ${STATUS_AR[kind] || kind}`;
   try {
     await whatsappTemplate(env, to, settings.wa_update_template, [booking.id, what]);
   } catch (e) {

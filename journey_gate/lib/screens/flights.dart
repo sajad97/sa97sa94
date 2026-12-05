@@ -602,7 +602,12 @@ Future<Traveler?> editTraveler(BuildContext context, [Traveler? existing]) {
   final first = TextEditingController(text: existing?.first);
   final last = TextEditingController(text: existing?.last);
   final passport = TextEditingController(text: existing?.passport);
+  final nationality = TextEditingController(
+      text: existing?.nationality ?? (existing == null ? t('عراقي', 'Iraqi') : ''));
   var type = existing?.type ?? 'adult';
+  var gender = existing?.gender ?? '';
+  DateTime? birth = existing?.birth, expiry = existing?.expiry;
+  String? dateError;
   final form = GlobalKey<FormState>();
   String? req(String? v) =>
       (v ?? '').trim().isEmpty ? t('حقل مطلوب', 'Required') : null;
@@ -664,6 +669,65 @@ Future<Traveler?> editTraveler(BuildContext context, [Traveler? existing]) {
                     decoration: InputDecoration(
                         labelText: t('رقم جواز السفر', 'Passport number'))),
                 const SizedBox(height: 12),
+                TextFormField(
+                    controller: nationality,
+                    decoration: InputDecoration(
+                        labelText: t('الجنسية', 'Nationality'))),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                    child: _dateField(context, t('تاريخ الميلاد', 'Date of birth'), birth,
+                        first: DateTime(1900),
+                        last: DateTime.now(),
+                        initial: DateTime(1990),
+                        onPick: (d) => set(() => birth = d)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _dateField(context, t('انتهاء الجواز', 'Passport expiry'), expiry,
+                        first: DateTime.now().subtract(const Duration(days: 365 * 5)),
+                        last: DateTime.now().add(const Duration(days: 365 * 15)),
+                        initial: DateTime.now().add(const Duration(days: 365 * 3)),
+                        onPick: (d) => set(() {
+                              expiry = d;
+                              dateError = null;
+                            })),
+                  ),
+                ]),
+                if (expiry != null && !Traveler(id: '', first: '', last: '', passport: '', expiry: expiry).validFor(DateTime.now()))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                        t('⚠️ الجواز ينتهي خلال أقل من 6 أشهر، أغلب الدول لا تسمح بالدخول به.',
+                            '⚠️ The passport expires within 6 months; most countries refuse entry.'),
+                        style: const TextStyle(fontSize: 12.5, color: C.red)),
+                  ),
+                if (dateError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(dateError!,
+                        style: const TextStyle(fontSize: 12.5, color: C.red)),
+                  ),
+                const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment(value: 'M', label: Text(t('ذكر', 'Male'))),
+                    ButtonSegment(value: 'F', label: Text(t('أنثى', 'Female'))),
+                  ],
+                  selected: {if (gender.isNotEmpty) gender},
+                  emptySelectionAllowed: true,
+                  showSelectedIcon: false,
+                  expandedInsets: EdgeInsets.zero,
+                  style: SegmentedButton.styleFrom(
+                      selectedBackgroundColor: C.navy,
+                      selectedForegroundColor: Colors.white,
+                      foregroundColor: C.ink,
+                      side: const BorderSide(color: C.line),
+                      textStyle: const TextStyle(
+                          fontFamily: 'Almarai', fontWeight: FontWeight.w700)),
+                  onSelectionChanged: (v) => set(() => gender = v.isEmpty ? '' : v.first),
+                ),
+                const SizedBox(height: 10),
                 SegmentedButton<String>(
                   segments: [
                     ButtonSegment(
@@ -688,6 +752,12 @@ Future<Traveler?> editTraveler(BuildContext context, [Traveler? existing]) {
                 const SizedBox(height: 18),
                 PrimaryButton(t('حفظ', 'Save'), onTap: () {
                   if (!form.currentState!.validate()) return;
+                  if (expiry == null || birth == null) {
+                    set(() => dateError = t(
+                        'أدخل تاريخ الميلاد وتاريخ انتهاء الجواز، تطلبهما شركات الطيران',
+                        'Enter the date of birth and passport expiry; airlines need them'));
+                    return;
+                  }
                   final tr = existing ??
                       Traveler(
                           id: DateTime.now().microsecondsSinceEpoch.toString(),
@@ -698,9 +768,12 @@ Future<Traveler?> editTraveler(BuildContext context, [Traveler? existing]) {
                     ..first = first.text.trim()
                     ..last = last.text.trim()
                     ..passport = passport.text.trim().toUpperCase()
+                    ..nationality = nationality.text.trim()
+                    ..gender = gender
+                    ..birth = birth
+                    ..expiry = expiry
                     ..type = type;
-                  if (existing == null) app.travelers.add(tr);
-                  app.save();
+                  app.putTraveler(tr);
                   Navigator.pop(context, tr);
                 }),
               ]),
@@ -709,6 +782,33 @@ Future<Traveler?> editTraveler(BuildContext context, [Traveler? existing]) {
     ),
   );
 }
+
+Widget _dateField(BuildContext context, String label, DateTime? value,
+        {required DateTime first,
+        required DateTime last,
+        required DateTime initial,
+        required void Function(DateTime) onPick}) =>
+    InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () async {
+        final d = await showDatePicker(
+            context: context,
+            firstDate: first,
+            lastDate: last,
+            initialDate: value ?? initial,
+            initialEntryMode: DatePickerEntryMode.input,
+            helpText: label);
+        if (d != null) onPick(d);
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(
+            labelText: label,
+            suffixIcon: const Icon(Icons.calendar_month_rounded, size: 20)),
+        child: Text(value == null ? '—' : '${value.day}/${value.month}/${value.year}',
+            textDirection: TextDirection.ltr,
+            style: const TextStyle(fontSize: 15)),
+      ),
+    );
 
 class TravelersPage extends StatefulWidget {
   const TravelersPage({super.key, required this.search, required this.flights});
@@ -786,7 +886,15 @@ class _TravelersPageState extends State<TravelersPage> {
                     value: chosen.contains(tr.id),
                     activeColor: C.navy,
                     onChanged: (v) => setState(() {
-                      if (v == true) {
+                      final travel = widget.flights.last.dep;
+                      if (v == true && (tr.birth == null || tr.expiry == null)) {
+                        toast(context, t('أكمل تاريخ الميلاد وانتهاء الجواز أولاً',
+                            'Add the date of birth and passport expiry first'));
+                        editTraveler(context, tr);
+                      } else if (v == true && tr.expiry!.isBefore(travel)) {
+                        toast(context, t('جواز هذا المسافر ينتهي قبل موعد السفر',
+                            'This passport expires before the trip'));
+                      } else if (v == true) {
                         if (chosen.length >= need) {
                           toast(
                               context,
@@ -812,6 +920,12 @@ class _TravelersPageState extends State<TravelersPage> {
                               '${tr.typeLabel} · ${t('جواز', 'Passport')}: ${tr.passport}',
                               style: const TextStyle(
                                   fontSize: 12, color: C.muted)),
+                          if (tr.birth == null || tr.expiry == null)
+                            Text(t('ناقص: تاريخ الميلاد أو انتهاء الجواز', 'Missing: birth date or passport expiry'),
+                                style: const TextStyle(fontSize: 12, color: C.red, fontWeight: FontWeight.w700))
+                          else if (!tr.validFor(widget.flights.last.dep))
+                            Text(t('⚠️ الجواز صالح أقل من 6 أشهر بعد السفر', '⚠️ Passport valid under 6 months after the trip'),
+                                style: const TextStyle(fontSize: 12, color: C.red, fontWeight: FontWeight.w700)),
                         ]),
                   ),
                   IconButton(
@@ -991,6 +1105,18 @@ class ConfirmPage extends StatelessWidget {
                         extra: {
                           if (search.isLive(flights))
                             'fares': [for (final f in flights) f.fare],
+                          // For tracking and the day-before reminder.
+                          'segments': [
+                            for (final f in flights)
+                              {
+                                'airline': f.airline.code,
+                                'number': f.number,
+                                'from': f.from,
+                                'to': f.to,
+                                'dep': f.dep.toIso8601String().substring(0, 16),
+                              }
+                          ],
+                          'travelers': [for (final tr in travelers) tr.forBooking()],
                         },
                         lines: [
                           for (final f in flights)

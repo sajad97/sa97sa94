@@ -143,10 +143,65 @@ td .sub { color: var(--muted); font-size: 12.5px; }
 .more { display: block; margin: 14px auto; }
 tbody tr.plain { cursor: default; }
 tbody tr.plain:hover { background: transparent; }
+/* support */
+.support { display: grid; grid-template-columns: 330px 1fr; height: calc(100vh - 150px); min-height: 460px; overflow: hidden; }
+.threads { border-inline-end: 1px solid var(--line); overflow-y: auto; }
+.threads .filters { position: sticky; top: 0; background: #fff; z-index: 1; }
+.thread { padding: 12px 14px; border-bottom: 1px solid var(--line); cursor: pointer; display: flex; gap: 10px; }
+.thread:hover { background: #FAFBFC; }
+.thread.on { background: var(--blue-soft); }
+.thread .t { flex: 1; min-width: 0; }
+.thread .t b { display: block; }
+.thread .t span { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thread .n { background: var(--red); color: #fff; border-radius: 20px; font-size: 12px; font-weight: 800; padding: 1px 8px; height: fit-content; }
+.thread small { color: var(--muted); font-size: 11.5px; }
+.convo { display: flex; flex-direction: column; min-width: 0; }
+.convo .top { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.convo .top div { flex: 1; }
+.msgs { flex: 1; overflow-y: auto; padding: 16px; background: var(--bg); display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 72%; padding: 9px 13px; border-radius: 14px; background: #fff; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.staff { align-self: flex-end; background: var(--navy); color: #fff; border-color: var(--navy); }
+.msg small { display: block; font-size: 11px; opacity: .7; margin-top: 3px; }
+.reply { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+.reply textarea { resize: none; }
+.quick { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 12px 0; }
+.quick button { border: 1px solid var(--line); background: #fff; border-radius: 20px; font-size: 12.5px; padding: 4px 11px; }
+nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size: 11.5px; padding: 0 7px; margin-inline-start: 6px; }
+
+/* reports */
+.period { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin-bottom: 16px; }
+.period .field { margin: 0; }
+.period input { width: auto; }
+.stat em { font-style: normal; font-size: 12.5px; font-weight: 700; }
+.up { color: var(--green); } .down { color: var(--red); }
+.chart { padding: 18px; margin-bottom: 18px; }
+.chart h3, .rep h3 { margin: 0 0 12px; font-size: 16px; }
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 190px; border-bottom: 1px solid var(--line); }
+.bars div { flex: 1; background: var(--blue); border-radius: 4px 4px 0 0; min-height: 2px; position: relative; }
+.bars div:hover { background: var(--navy); }
+.bars div:hover::after { content: attr(data-t); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; font-size: 12px; padding: 4px 8px; border-radius: 8px; white-space: pre; margin-bottom: 4px; z-index: 2; }
+.axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 6px; }
+.reps { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.rep { padding: 18px; }
+.hbar { margin: 8px 0; }
+.hbar .l { display: flex; justify-content: space-between; font-size: 14px; gap: 8px; }
+.hbar .b { height: 8px; background: var(--bg); border-radius: 8px; margin-top: 4px; overflow: hidden; }
+.hbar .b i { display: block; height: 100%; background: var(--gold); border-radius: 8px; }
+
+/* tracking */
+.track { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 12px 0; }
+.track .now { background: var(--blue-soft); border-radius: 10px; padding: 8px 12px; font-size: 14px; margin-bottom: 10px; }
+.track .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 8px 0; }
+.travelers { background: var(--gold-soft); border-radius: 14px; padding: 10px 14px; font-size: 13.5px; margin: 12px 0; }
+.travelers p { margin: 3px 0; }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 20px; border-radius: 12px; font-weight: 700; z-index: 20; }
 
 @media (max-width: 800px) {
   .grid2 { grid-template-columns: 1fr; }
+  .reps { grid-template-columns: 1fr; }
+  .support { grid-template-columns: 1fr; height: auto; }
+  .threads { max-height: 300px; }
+  .msgs { min-height: 360px; }
   .stats { grid-template-columns: 1fr 1fr; }
   .settings { grid-template-columns: 1fr; }
   nav { margin-inline-start: 0; order: 3; width: 100%; }
@@ -174,6 +229,8 @@ tbody tr.plain:hover { background: transparent; }
       <div class="brand"><img src="/lp/logo_mark.png" alt=""><div>بوابة الرحلة<small>لوحة الإدارة</small></div></div>
       <nav>
         <button data-view="bookings" class="on">الحجوزات</button>
+        <button data-view="support">الدعم<span class="count" id="supCount" hidden></span></button>
+        <button data-view="reports" data-owner>التقارير</button>
         <button data-view="staff" data-owner>الموظفون</button>
         <button data-view="audit" data-owner>سجل التغييرات</button>
         <button data-view="settings" data-owner>الإعدادات</button>
@@ -216,6 +273,48 @@ tbody tr.plain:hover { background: transparent; }
       </div>
     </section>
 
+    <section id="view-support" hidden>
+      <div class="card support">
+        <div class="threads">
+          <div class="filters"><input type="search" id="supQ" placeholder="ابحث بالاسم أو الهاتف"></div>
+          <div id="threads"></div>
+          <div class="empty" id="threadsEmpty" hidden><b>لا توجد محادثات</b>تظهر هنا رسائل الزبائن من «الدعم المباشر» في التطبيق.</div>
+        </div>
+        <div class="convo" id="convo">
+          <div class="empty" style="margin:auto"><b>اختر محادثة</b>الرسائل الجديدة تصلك هنا وعلى تيليغرام.</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-reports" hidden>
+      <div class="period">
+        <div class="field"><label for="rp-from">من</label><input type="date" id="rp-from" class="num"></div>
+        <div class="field"><label for="rp-to">إلى</label><input type="date" id="rp-to" class="num"></div>
+        <div class="chips" id="rpQuick">
+          <button data-d="7">7 أيام</button><button data-d="30" class="on">30 يوماً</button><button data-d="90">3 أشهر</button><button data-d="365">سنة</button><button data-d="month">هذا الشهر</button>
+        </div>
+        <button class="btn ghost small" id="rpCsv">تصدير التقرير CSV</button>
+      </div>
+      <div class="stats">
+        <div class="stat hot"><span>الإيرادات (المؤكد والصادر) د.ع</span><b class="num" id="r-rev">0</b><em id="r-rev-d"></em></div>
+        <div class="stat"><span>الحجوزات</span><b class="num" id="r-count">0</b><em id="r-count-d"></em></div>
+        <div class="stat"><span>متوسط قيمة الحجز المدفوع</span><b class="num" id="r-avg">0</b></div>
+        <div class="stat"><span>نسبة الإلغاء</span><b class="num" id="r-cancel">0%</b></div>
+        <div class="stat"><span>بانتظار المراجعة</span><b class="num" id="r-pending">0</b><em id="r-pending-v"></em></div>
+        <div class="stat"><span>حجوزات مدفوعة</span><b class="num" id="r-paid">0</b></div>
+        <div class="stat"><span>حسابات زبائن جديدة</span><b class="num" id="r-cust">0</b></div>
+        <div class="stat"><span>محادثات دعم جديدة</span><b class="num" id="r-chats">0</b></div>
+      </div>
+      <div class="card chart"><h3>الإيرادات اليومية</h3><div class="bars" id="r-bars"></div><div class="axis"><span id="r-ax1" class="num"></span><span id="r-ax2" class="num"></span></div></div>
+      <div class="reps">
+        <div class="card rep"><h3>حسب الخدمة</h3><div id="r-type"></div></div>
+        <div class="card rep"><h3>حسب طريقة الدفع</h3><div id="r-method"></div></div>
+        <div class="card rep"><h3>أكثر الوجهات طلباً (طيران)</h3><div id="r-routes"></div></div>
+        <div class="card rep"><h3>نشاط الموظفين</h3>
+          <table class="list"><thead><tr><th>الموظف</th><th>كل العمليات</th><th>تغيير حالة</th><th>تذاكر</th><th>ردود دعم</th></tr></thead><tbody id="r-staff"></tbody></table></div>
+      </div>
+    </section>
+
     <section id="view-staff" hidden>
       <div class="card panel" style="margin-bottom:18px">
         <h3>إضافة موظف</h3>
@@ -255,6 +354,13 @@ tbody tr.plain:hover { background: transparent; }
           <div class="field"><label for="st-wa">رقم واتساب (مع رمز الدولة)</label><input id="st-wa" class="num" inputmode="tel" placeholder="9647XXXXXXXXX"></div>
           <div class="field"><label for="st-phone">رقم الهاتف</label><input id="st-phone" class="num" inputmode="tel" placeholder="+9647XXXXXXXXX"></div>
           <div class="field"><label for="st-email">البريد الإلكتروني</label><input id="st-email" class="num" type="email"></div>
+        </div>
+        <div class="card panel">
+          <h3>بيانات الفاتورة</h3>
+          <p>تظهر في رأس كل فاتورة يحمّلها الزبون.</p>
+          <div class="field"><label for="st-co">اسم الشركة</label><input id="st-co"></div>
+          <div class="field"><label for="st-addr">العنوان</label><input id="st-addr" placeholder="بغداد، الكرادة، ..."></div>
+          <div class="field"><label for="st-tax">الرقم الضريبي أو رقم الإجازة (اختياري)</label><input id="st-tax" class="num"></div>
         </div>
         <div class="card panel">
           <h3>رموز الخصم</h3>
@@ -300,7 +406,7 @@ const STATUS = { active: 'قيد المراجعة', confirmed: 'مؤكد', issue
 const TYPE = { flight: 'طيران', hotel: 'فنادق', visa: 'فيزا', esim: 'eSIM' };
 let token = sessionStorage.getItem('jg_admin_token') || '';
 let me = null;
-let bookings = [], statusFilter = '', openId = null, seen = null;
+let bookings = [], statusFilter = '', openId = null, seen = null, view = 'bookings';
 
 // Customer-entered text is always inserted as text, never as HTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -354,6 +460,8 @@ async function start() {
   document.querySelectorAll('[data-owner]').forEach((b) => (b.hidden = me.role !== 'owner'));
   $('login').hidden = true; $('shell').hidden = false;
   await load();
+  loadChats().catch(() => {});
+  if (location.hash === '#support') document.querySelector('[data-view="support"]').click();
 }
 
 async function load() {
@@ -459,6 +567,8 @@ function openDrawer(id) {
     </div>
     ${b.lines.length ? `<div class="lines">${b.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : ''}
     ${(b.extra?.fares || []).length ? `<div class="fare"><b>عروض Duffel (للحجز من لوحة Duffel)</b>${b.extra.fares.map((f) => `<p class="num">${esc(f.flight)} · ${esc(f.offer)} · ${esc(f.currency)} ${esc(f.amount)}${f.expires ? ` · ينتهي ${stamp(f.expires)}` : ''}</p>`).join('')}</div>` : ''}
+    ${(b.extra?.travelers || []).length ? `<div class="travelers"><b>بيانات المسافرين</b>${b.extra.travelers.map((t) => `<p><b class="num">${esc(t.name)}</b> · ${TRAVELER[t.type] || ''}${t.gender ? ' · ' + (t.gender === 'F' ? 'أنثى' : 'ذكر') : ''}<br><span class="num">جواز ${esc(t.passport)}${t.expiry ? ' · ينتهي ' + esc(t.expiry) : ''}${t.birth ? ' · ميلاد ' + esc(t.birth) : ''}</span>${t.nationality ? ' · ' + esc(t.nationality) : ''}</p>`).join('')}</div>` : ''}
+    ${b.type === 'flight' ? trackingBox(b) : ''}
     <div class="ticket">
       <div class="grow">${b.ticket ? `<b>التذكرة: ${esc(b.ticket.name)}</b><small class="num">${kb(b.ticket.size)} · ${stamp(b.ticket.at)}</small>` : '<b>لا توجد تذكرة بعد</b><small>ارفع ملف PDF ليحمّله الزبون من «رحلاتي»</small>'}</div>
       ${b.ticket ? '<button class="btn ghost small" data-act="ticket-view">عرض</button><button class="btn ghost small" data-act="ticket-del">حذف</button>' : ''}
@@ -472,6 +582,7 @@ function openDrawer(id) {
       <button class="btn" data-act="note">حفظ الملاحظة</button>
       <a class="btn gold" target="_blank" rel="noopener" href="https://wa.me/${waNumber(b.phone)}?text=${msg}">واتساب الزبون</a>
       <a class="btn ghost" href="tel:${esc(b.phone)}">اتصال</a>
+      <button class="btn ghost" data-act="invoice">الفاتورة</button>
     </div>`;
   $('overlay').hidden = false;
 }
@@ -489,6 +600,9 @@ $('drawer').onclick = (e) => {
   else if (a?.dataset.act === 'note') patch({ note: $('note').value }, 'تم حفظ الملاحظة');
   else if (a?.dataset.act === 'close') $('overlay').hidden = true;
   else if (a?.dataset.act === 'ticket-view') viewTicket();
+  else if (a?.dataset.act === 'invoice') openInvoice();
+  else if (a?.dataset.act === 'track-save') saveTracking(false);
+  else if (a?.dataset.act === 'track-clear' && confirm('مسح حالة الرحلة؟')) saveTracking(true);
   else if (a?.dataset.act === 'ticket-del' && confirm('حذف التذكرة؟ لن يتمكن الزبون من تحميلها.')) {
     api('/bookings/' + openId + '/ticket', 'DELETE').then(({ booking }) => updated(booking, 'تم حذف التذكرة')).catch((e) => toast(e.message));
   }
@@ -531,6 +645,167 @@ $('csv').onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
+// ---------------------------------------------------------------- tracking
+const TRAVELER = { adult: 'بالغ', child: 'طفل', infant: 'رضيع' };
+const FLIGHT = { on_time: 'في موعدها', delayed: 'متأخرة', changed: 'تغيّر الموعد', boarding: 'بدأ الصعود', departed: 'أقلعت', landed: 'هبطت', canceled: 'أُلغيت الرحلة' };
+function trackingBox(b) {
+  const t = b.tracking || {};
+  return `<div class="track"><b>تتبّع الرحلة</b>
+    ${t.state || t.time ? `<div class="now">${[FLIGHT[t.state], t.time && 'الموعد ' + stamp(t.time), t.terminal && 'صالة ' + esc(t.terminal), t.gate && 'بوابة ' + esc(t.gate), esc(t.note)].filter(Boolean).join(' · ')}<br><small style="color:var(--muted)">آخر تحديث ${stamp(t.at)} · ${esc(t.by || '')}</small></div>` : '<p style="color:var(--muted);font-size:13.5px;margin:4px 0 8px">لم تُحدَّث حالة الرحلة بعد. كل تحديث يصل للزبون إشعاراً.</p>'}
+    <select id="tr-state"><option value="">— حالة الرحلة —</option>${Object.entries(FLIGHT).map(([k, v]) => `<option value="${k}" ${k === t.state ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    <div class="grid3">
+      <input type="datetime-local" id="tr-time" class="num" value="${esc(t.time || '')}" aria-label="الموعد الجديد">
+      <input id="tr-terminal" placeholder="الصالة" value="${esc(t.terminal || '')}">
+      <input id="tr-gate" placeholder="البوابة" value="${esc(t.gate || '')}">
+    </div>
+    <input id="tr-note" placeholder="ملاحظة للزبون (اختياري)" value="${esc(t.note || '')}">
+    <div class="actions"><button class="btn small" data-act="track-save">حفظ وإشعار الزبون</button>${t.state || t.time ? '<button class="btn ghost small" data-act="track-clear">مسح</button>' : ''}</div>
+  </div>`;
+}
+async function saveTracking(clear) {
+  const body = clear ? {} : { state: $('tr-state').value, time: $('tr-time').value, terminal: $('tr-terminal').value, gate: $('tr-gate').value, note: $('tr-note').value };
+  if (!clear && !body.state && !body.time) return toast('اختر حالة الرحلة أو الموعد الجديد');
+  try {
+    const { booking } = await api('/bookings/' + openId + '/tracking', 'PUT', body);
+    updated(booking, clear ? 'تم المسح' : 'تم التحديث وإشعار الزبون');
+  } catch (e) { toast(e.message); }
+}
+
+// ----------------------------------------------------------------- invoice
+async function openInvoice() {
+  const w = window.open('', '_blank');
+  try {
+    window.jgInvoice = await api('/bookings/' + openId + '/invoice');
+    if (w) w.location = '/invoice/?from=admin'; else toast('اسمح بالنوافذ المنبثقة لفتح الفاتورة');
+  } catch (e) { w?.close(); toast(e.message); }
+}
+
+// ----------------------------------------------------------------- support
+let chats = [], chatId = null, chatMsgs = [], chatSeen = null;
+async function loadChats() {
+  chats = (await api('/support')).chats;
+  const unread = chats.reduce((s, c) => s + c.unread, 0);
+  $('supCount').hidden = !unread; $('supCount').textContent = unread;
+  const fresh = chatSeen ? chats.filter((c) => c.unread && (chatSeen[c.id] || '') < c.last_at) : [];
+  chatSeen = Object.fromEntries(chats.map((c) => [c.id, c.last_at]));
+  if (fresh.length && !(view === 'support' && fresh.every((c) => c.id === chatId))) {
+    beep(); toast(`رسالة دعم من ${fresh[0].name}`);
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('رسالة دعم — بوابة الرحلة', { body: `${fresh[0].name}: ${fresh[0].last_text}`, icon: '/lp/logo_mark.png' });
+    }
+  }
+  renderChats();
+  if (view === 'support' && chatId) await openChat(chatId, true);
+}
+function renderChats() {
+  const q = $('supQ').value.trim().toLowerCase();
+  const list = chats.filter((c) => !q || [c.name, c.phone, c.customer_phone].some((v) => String(v).toLowerCase().includes(q)));
+  $('threadsEmpty').hidden = list.length > 0;
+  $('threads').innerHTML = list.map((c) => `
+    <div class="thread ${c.id === chatId ? 'on' : ''} ${c.closed ? 'off' : ''}" data-id="${c.id}">
+      <div class="t"><b>${esc(c.name)}</b><span>${esc(c.last_text)}</span><small class="num">${stamp(c.last_at)}${c.phone ? ' · ' + esc(c.phone) : ''}</small></div>
+      ${c.unread ? `<span class="n num">${c.unread}</span>` : ''}
+    </div>`).join('');
+}
+$('supQ').oninput = renderChats;
+$('threads').onclick = (e) => { const t = e.target.closest('.thread'); if (t) openChat(t.dataset.id); };
+const QUICK = ['أهلاً بك، كيف نقدر نساعدك؟', 'زودنا برقم الحجز لو سمحت', 'تم، راح نتابع الموضوع ونرد عليك', 'تم تأكيد حجزك، تقدر تشوفه في رحلاتي'];
+async function openChat(id, refresh) {
+  const { chat, messages } = await api('/support/' + id);
+  const changed = chatId !== id || messages.length !== chatMsgs.length;
+  chatId = id; chatMsgs = messages;
+  const c = chats.find((x) => x.id === id); if (c) c.unread = 0;
+  renderChats();
+  if (refresh && !changed) return;
+  const keep = refresh ? $('replyText')?.value || '' : '';
+  const bookingsOf = bookings.filter((b) => (chat.customer_phone && waNumber(b.phone) === chat.customer_phone) || (chat.phone && waNumber(b.phone) === waNumber(chat.phone)));
+  $('convo').innerHTML = `
+    <div class="top"><div><b>${esc(chat.name)}</b><div class="sub num" style="color:var(--muted)">${esc(chat.phone || chat.customer_phone || 'بدون رقم')}${chat.customer_phone ? ' · حساب موثّق' : ''}</div></div>
+      ${bookingsOf.slice(0, 3).map((b) => `<button class="btn ghost small num" data-bk="${b.id}">${b.id}</button>`).join('')}
+      ${chat.phone ? `<a class="btn gold small" target="_blank" rel="noopener" href="https://wa.me/${waNumber(chat.phone)}" style="text-decoration:none">واتساب</a>` : ''}
+      <button class="btn ghost small" id="closeChat">${chat.closed ? 'إعادة فتح' : 'إغلاق المحادثة'}</button></div>
+    <div class="msgs" id="msgs">${messages.map((m) => `<div class="msg ${m.sender}">${esc(m.text)}<small>${m.sender === 'staff' ? esc(m.staff_name) + ' · ' : ''}<span class="num">${stamp(m.at)}</span></small></div>`).join('')}</div>
+    <div class="quick">${QUICK.map((q) => `<button>${q}</button>`).join('')}</div>
+    <form class="reply" id="replyForm"><textarea id="replyText" rows="2" placeholder="اكتب ردك… (Enter للإرسال، Shift+Enter لسطر جديد)" required></textarea><button class="btn">إرسال</button></form>`;
+  $('replyText').value = keep;
+  $('msgs').scrollTop = $('msgs').scrollHeight;
+  $('replyText').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('replyForm').requestSubmit(); } };
+  $('convo').querySelector('.quick').onclick = (e) => { const b = e.target.closest('button'); if (b) { $('replyText').value = b.textContent; $('replyText').focus(); } };
+  $('convo').querySelectorAll('[data-bk]').forEach((b) => (b.onclick = () => openDrawer(b.dataset.bk)));
+  $('closeChat').onclick = async () => {
+    await api('/support/' + id + '/close', 'POST', { closed: !chat.closed }).catch((e) => toast(e.message));
+    await loadChats(); await openChat(id);
+  };
+  $('replyForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const text = $('replyText').value.trim(); if (!text) return;
+    try { await api('/support/' + id, 'POST', { text }); $('replyText').value = ''; await openChat(id); await loadChats(); } catch (err) { toast(err.message); }
+  };
+}
+function beep() {
+  try {
+    const ctx = new AudioContext(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 660; g.gain.value = .08; o.connect(g).connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + .3);
+  } catch { /* sound is optional */ }
+}
+setInterval(() => { if (token && !document.hidden) loadChats().catch(() => {}); }, 10000);
+
+// ----------------------------------------------------------------- reports
+const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+let report = null;
+function setPeriod(d) {
+  const to = new Date(), from = new Date();
+  if (d === 'month') from.setDate(1); else from.setDate(to.getDate() - (+d - 1));
+  $('rp-from').value = localDay(from); $('rp-to').value = localDay(to);
+  document.querySelectorAll('#rpQuick button').forEach((b) => b.classList.toggle('on', b.dataset.d === String(d)));
+}
+setPeriod(30);
+$('rpQuick').onclick = (e) => { const b = e.target.closest('button'); if (b) { setPeriod(b.dataset.d); loadReports().catch((err) => toast(err.message)); } };
+$('rp-from').onchange = $('rp-to').onchange = () => { document.querySelectorAll('#rpQuick button').forEach((b) => b.classList.remove('on')); loadReports().catch((err) => toast(err.message)); };
+const delta = (a, b) => {
+  if (!b) return a ? '<span class="up">جديد مقارنة بالفترة السابقة</span>' : '';
+  const p = Math.round(((a - b) / b) * 100);
+  return `<span class="${p >= 0 ? 'up' : 'down'}">${p >= 0 ? '▲' : '▼'} <span class="num">${Math.abs(p)}%</span> عن الفترة السابقة</span>`;
+};
+const hbars = (rows, label) => {
+  const max = Math.max(1, ...rows.map((r) => r.revenue || r.count));
+  return rows.length ? rows.map((r) => `<div class="hbar"><div class="l"><span>${label(r.k)}</span><span class="num">${money(r.revenue)} د.ع · ${r.count}</span></div><div class="b"><i style="width:${Math.round(((r.revenue || r.count) / max) * 100)}%"></i></div></div>`).join('') : '<p style="color:var(--muted)">لا توجد بيانات في هذه الفترة</p>';
+};
+async function loadReports() {
+  const r = report = await api(`/reports?from=${$('rp-from').value}&to=${$('rp-to').value}`);
+  $('r-rev').textContent = money(r.revenue); $('r-rev-d').innerHTML = delta(r.revenue, r.previous.revenue);
+  $('r-count').textContent = r.count; $('r-count-d').innerHTML = delta(r.count, r.previous.count);
+  $('r-avg').textContent = money(r.average);
+  $('r-cancel').textContent = (r.count ? Math.round((r.canceled / r.count) * 100) : 0) + '%';
+  $('r-pending').textContent = r.pending; $('r-pending-v').innerHTML = r.pending ? `<span class="num">${money(r.pending_value)}</span> د.ع` : '';
+  $('r-paid').textContent = r.paid; $('r-cust').textContent = r.new_customers; $('r-chats').textContent = r.new_chats;
+  // One bar per day of the period, including days without bookings.
+  const byDay = Object.fromEntries(r.by_day.map((d) => [d.day, d]));
+  const days = []; for (let d = new Date(r.from + 'T00:00:00'); localDay(d) <= r.to; d.setDate(d.getDate() + 1)) days.push(localDay(d));
+  const max = Math.max(1, ...r.by_day.map((d) => d.revenue));
+  $('r-bars').innerHTML = days.map((d) => { const x = byDay[d] || { count: 0, revenue: 0 }; return `<div style="height:${(x.revenue / max) * 100}%" data-t="${d}
+${money(x.revenue)} د.ع · ${x.count} حجز"></div>`; }).join('');
+  $('r-ax1').textContent = r.from; $('r-ax2').textContent = r.to;
+  $('r-type').innerHTML = hbars(r.by_type, (k) => TYPE[k] || esc(k));
+  $('r-method').innerHTML = hbars(r.by_method, esc);
+  $('r-routes').innerHTML = hbars(r.routes, esc);
+  $('r-staff').innerHTML = r.staff.length ? r.staff.map((s) => `<tr class="plain"><td>${esc(s.k)}</td><td class="num">${s.count}</td><td class="num">${s.statuses}</td><td class="num">${s.tickets}</td><td class="num">${s.replies}</td></tr>`).join('') : '<tr class="plain"><td colspan="5" style="color:var(--muted)">لا يوجد نشاط</td></tr>';
+}
+$('rpCsv').onclick = () => {
+  if (!report) return;
+  const r = report, cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = [['تقرير بوابة الرحلة', `${r.from} إلى ${r.to}`], [],
+    ['الإيرادات', r.revenue], ['الحجوزات', r.count], ['المدفوعة', r.paid], ['بانتظار المراجعة', r.pending], ['الملغاة', r.canceled], ['متوسط الحجز', r.average], [],
+    ['اليوم', 'عدد الحجوزات', 'الإيرادات'], ...r.by_day.map((d) => [d.day, d.count, d.revenue]), [],
+    ['الخدمة', 'عدد', 'الإيرادات'], ...r.by_type.map((d) => [TYPE[d.k] || d.k, d.count, d.revenue]), [],
+    ['طريقة الدفع', 'عدد', 'الإيرادات'], ...r.by_method.map((d) => [d.k, d.count, d.revenue]), [],
+    ['الوجهة', 'عدد', 'الإيرادات'], ...r.routes.map((d) => [d.k, d.count, d.revenue])];
+  const blob = new Blob(['\ufeff' + rows.map((x) => x.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `journey-gate-report-${r.from}-${r.to}.csv`; a.click();
+  URL.revokeObjectURL(a.href);
+};
+
 // ---------------------------------------------------------------- settings
 function codeRow(code = '', pct = '') {
   const row = document.createElement('div'); row.className = 'coderow';
@@ -555,6 +830,7 @@ async function loadSettings() {
   setSource(s.price_source);
   for (const c of ['USD', 'EUR', 'GBP']) $('fx-' + c).value = s.fx[c] ?? '';
   $('st-markup').value = s.markup;
+  $('st-co').value = s.company_name || ''; $('st-addr').value = s.company_address || ''; $('st-tax').value = s.tax_id || '';
   $('st-tg').value = s.telegram_chat_id; $('st-wa-otp').value = s.wa_otp_template; $('st-wa-upd').value = s.wa_update_template;
   $('secrets').innerHTML = [['duffel', 'DUFFEL_TOKEN — أسعار الطيران الحقيقية'], ['telegram', 'TELEGRAM_BOT_TOKEN — إشعارات الموظفين'], ['whatsapp', 'WHATSAPP_TOKEN و WHATSAPP_PHONE_ID — رمز الدخول ورسائل الزبون']]
     .map(([k, l]) => `<div class="secret"><span class="dot ${s.secrets[k] ? 'on' : ''}"></span><span class="num">${l}</span><span style="color:var(--muted)">${s.secrets[k] ? 'مضبوط' : 'غير مضبوط'}</span></div>`).join('');
@@ -577,6 +853,7 @@ $('saveSettings').onclick = async () => {
     await api('/settings', 'PUT', {
       whatsapp: $('st-wa').value, phone: $('st-phone').value, email: $('st-email').value, codes,
       price_source: priceSource, fx, markup: Number($('st-markup').value),
+      company_name: $('st-co').value, company_address: $('st-addr').value, tax_id: $('st-tax').value,
       telegram_chat_id: $('st-tg').value, wa_otp_template: $('st-wa-otp').value, wa_update_template: $('st-wa-upd').value,
     });
     await loadSettings(); toast('تم حفظ الإعدادات');
@@ -587,8 +864,9 @@ document.querySelector('nav').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const v = b.dataset.view;
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-  for (const name of ['bookings', 'staff', 'audit', 'settings']) $('view-' + name).hidden = name !== v;
-  const show = { settings: loadSettings, staff: loadStaff, audit: () => loadAudit(false) }[v];
+  for (const name of ['bookings', 'support', 'reports', 'staff', 'audit', 'settings']) $('view-' + name).hidden = name !== v;
+  view = v;
+  const show = { settings: loadSettings, staff: loadStaff, audit: () => loadAudit(false), support: loadChats, reports: loadReports }[v];
   if (show) show().catch((err) => toast(err.message));
 };
 
@@ -637,6 +915,7 @@ $('staffForm').onsubmit = async (e) => {
 const ACTION = {
   login: 'تسجيل دخول', status: 'تغيير الحالة', note: 'ملاحظة', ticket: 'رفع تذكرة', ticket_delete: 'حذف تذكرة',
   staff_add: 'إضافة موظف', staff_edit: 'تعديل موظف', settings: 'تعديل الإعدادات',
+  tracking: 'تحديث حالة الرحلة', support_reply: 'رد على الدعم', support_close: 'إغلاق محادثة', support_open: 'إعادة فتح محادثة',
 };
 let audit = [];
 async function loadAudit(more) {

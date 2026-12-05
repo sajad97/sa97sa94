@@ -7,6 +7,7 @@ import '../widgets/common.dart';
 import 'auth.dart';
 import 'checkout.dart';
 import 'flights.dart';
+import 'support.dart';
 
 void showSupport(BuildContext context) {
   Future<void> open(String url) async {
@@ -35,6 +36,14 @@ void showSupport(BuildContext context) {
                   style: const TextStyle(color: C.muted)),
               const SizedBox(height: 12),
               for (final x in [
+                (Icons.support_agent_rounded, t('دردشة مباشرة', 'Live chat'),
+                    app.supportUnread > 0
+                        ? t('${app.supportUnread} رد جديد', '${app.supportUnread} new')
+                        : t('داخل التطبيق', 'In the app'), () {
+                  Navigator.pop(context);
+                  Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const SupportChatPage()));
+                }),
                 (Icons.chat_rounded, t('واتساب', 'WhatsApp'),
                     '+${AppConfig.whatsapp}', () {
                   sendWhatsApp(context, t('مرحباً، أحتاج مساعدة', 'Hello, I need help'));
@@ -68,6 +77,15 @@ void showSupport(BuildContext context) {
       ),
     ),
   );
+}
+
+/// Opens a page of the website (terms, privacy, refunds) in the browser.
+Future<void> openPage(BuildContext context, String path) async {
+  final ok = await launchUrl(Api.page(path), mode: LaunchMode.externalApplication)
+      .catchError((_) => false);
+  if (!ok && context.mounted) {
+    toast(context, t('تعذّر فتح الصفحة', 'Could not open the page'));
+  }
 }
 
 class ProfileTab extends StatelessWidget {
@@ -246,7 +264,18 @@ class ProfileTab extends StatelessWidget {
               child: Column(children: [
                 _tile(Icons.headset_mic_rounded,
                     t('الدعم والمساعدة', 'Support'),
+                    trailing: app.supportUnread > 0 ? t('${app.supportUnread} رد جديد', '${app.supportUnread} new') : null,
                     onTap: () => showSupport(context)),
+                const Divider(indent: 56),
+                _tile(Icons.gavel_rounded, t('الشروط والأحكام', 'Terms of use'),
+                    onTap: () => openPage(context, '/terms/')),
+                const Divider(indent: 56),
+                _tile(Icons.privacy_tip_outlined, t('سياسة الخصوصية', 'Privacy policy'),
+                    onTap: () => openPage(context, '/privacy/')),
+                const Divider(indent: 56),
+                _tile(Icons.currency_exchange_rounded,
+                    t('الإلغاء والاسترجاع', 'Cancellation & refunds'),
+                    onTap: () => openPage(context, '/refund/')),
                 const Divider(indent: 56),
                 _tile(Icons.info_outline_rounded,
                     t('عن بوابة الرحلة', 'About Journey Gate'),
@@ -370,6 +399,19 @@ class SavedTravelersPage extends StatelessWidget {
                                   '${tr.typeLabel} · ${t('جواز', 'Passport')}: ${tr.passport}',
                                   style: const TextStyle(
                                       fontSize: 12, color: C.muted)),
+                              if (tr.expiry != null)
+                                Text(
+                                    tr.expired
+                                        ? t('⚠️ الجواز منتهي الصلاحية', '⚠️ Passport expired')
+                                        : !tr.validFor(DateTime.now())
+                                            ? t('⚠️ ينتهي الجواز ${fmtShort(tr.expiry!)}/${tr.expiry!.year}، أقل من 6 أشهر',
+                                                '⚠️ Passport expires ${fmtShort(tr.expiry!)}/${tr.expiry!.year}, under 6 months')
+                                            : t('صالح حتى ${fmtShort(tr.expiry!)}/${tr.expiry!.year}',
+                                                'Valid until ${fmtShort(tr.expiry!)}/${tr.expiry!.year}'),
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: tr.validFor(DateTime.now()) ? C.green : C.red)),
                             ]),
                       ),
                       IconButton(
@@ -377,8 +419,7 @@ class SavedTravelersPage extends StatelessWidget {
                           icon: const Icon(Icons.edit_outlined, size: 20)),
                       IconButton(
                           onPressed: () {
-                            app.travelers.remove(tr);
-                            app.save();
+                            app.deleteTraveler(tr);
                           },
                           icon: const Icon(Icons.delete_outline_rounded,
                               size: 20, color: C.red)),

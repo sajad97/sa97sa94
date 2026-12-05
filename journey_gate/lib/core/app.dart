@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'notify.dart';
 
 /// Brand palette taken from the Journey Gate logo.
 class C {
@@ -29,7 +31,7 @@ class AppConfig {
   static String get whatsapp => app.contact['whatsapp'] ?? '9647700000000';
   static String get phone => app.contact['phone'] ?? '+9647700000000';
   static String get email => app.contact['email'] ?? 'info@journeygate.app';
-  static const version = '1.0.0';
+  static const version = '1.1.0';
 }
 
 final app = AppState();
@@ -148,17 +150,54 @@ DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 // -------------------------------------------------------------------- models
 
+/// 2026-03-09, the date format the server keeps.
+String? ymd(DateTime? d) => d == null
+    ? null
+    : '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+DateTime? _day(dynamic v) => v is String && v.isNotEmpty ? DateTime.tryParse(v) : null;
+
 class Traveler {
   Traveler(
       {required this.id,
       required this.first,
       required this.last,
       required this.passport,
-      this.type = 'adult'});
+      this.type = 'adult',
+      this.gender = '',
+      this.nationality = '',
+      this.birth,
+      this.expiry,
+      this.updated = 0});
   final String id;
   String first, last, passport, type;
 
+  /// 'M', 'F' or '' when not given.
+  String gender;
+  String nationality;
+  DateTime? birth, expiry;
+
+  /// When this traveler was last edited (ms), so the newest copy wins.
+  int updated;
+
   String get name => '$first $last'.toUpperCase();
+
+  bool get expired => expiry != null && expiry!.isBefore(dateOnly(DateTime.now()));
+
+  /// Most countries want the passport valid six months after arrival.
+  bool validFor(DateTime travel) =>
+      expiry == null || !expiry!.isBefore(travel.add(const Duration(days: 183)));
+
+  /// What the agency needs to issue the ticket.
+  Map<String, dynamic> forBooking() => {
+        'name': name,
+        'type': type,
+        'gender': gender,
+        'birth': ymd(birth),
+        'nationality': nationality,
+        'passport': passport,
+        'expiry': ymd(expiry),
+      };
   String get typeLabel => switch (type) {
         'child' => t('طفل', 'Child'),
         'infant' => t('رضيع', 'Infant'),
@@ -170,14 +209,24 @@ class Traveler {
         'first': first,
         'last': last,
         'passport': passport,
-        'type': type
+        'type': type,
+        'gender': gender,
+        'nationality': nationality,
+        'birth': ymd(birth),
+        'expiry': ymd(expiry),
+        'updated': updated,
       };
   static Traveler fromJson(Map<String, dynamic> j) => Traveler(
       id: j['id'],
       first: j['first'],
       last: j['last'],
-      passport: j['passport'],
-      type: j['type'] ?? 'adult');
+      passport: j['passport'] ?? '',
+      type: j['type'] ?? 'adult',
+      gender: j['gender'] ?? '',
+      nationality: j['nationality'] ?? '',
+      birth: _day(j['birth']),
+      expiry: _day(j['expiry']),
+      updated: j['updated'] ?? 0);
 }
 
 class Booking {
@@ -194,6 +243,7 @@ class Booking {
       this.synced = false,
       this.ticket = false,
       this.extra = const {},
+      this.tracking = const {},
       this.status = 'active'});
   final String id, type, title, subtitle, method;
 
@@ -208,6 +258,9 @@ class Booking {
 
   /// Details for the agency that the customer does not see (e.g. fare offers).
   final Map<String, dynamic> extra;
+
+  /// The flight's status as the agency last set it: state, time, gate, ...
+  Map<String, dynamic> tracking;
   final DateTime date;
   final int amount;
   final List<String> lines;
@@ -241,6 +294,7 @@ class Booking {
         'synced': synced,
         'ticket': ticket,
         'extra': extra,
+        'tracking': tracking,
         'status': status
       };
   static Booking fromJson(Map<String, dynamic> j) => Booking(
@@ -256,8 +310,33 @@ class Booking {
       synced: j['synced'] ?? false,
       ticket: j['ticket'] == true || j['ticket'] is Map,
       extra: Map<String, dynamic>.from(j['extra'] ?? {}),
+      tracking: Map<String, dynamic>.from(j['tracking'] ?? {}),
       status: j['status']);
+
+  /// "متأخرة · الموعد 14:30 · بوابة B12", or '' before any update.
+  String get trackingLabel {
+    final tr = tracking;
+    final time = DateTime.tryParse('${tr['time'] ?? ''}');
+    return [
+      flightStateLabel(tr['state']),
+      if (time != null) '${t('الموعد', 'Time')} ${fmtShort(time)} ${fmtTime(time)}',
+      if ('${tr['terminal'] ?? ''}'.isNotEmpty) '${t('صالة', 'Terminal')} ${tr['terminal']}',
+      if ('${tr['gate'] ?? ''}'.isNotEmpty) '${t('بوابة', 'Gate')} ${tr['gate']}',
+      if ('${tr['note'] ?? ''}'.isNotEmpty) '${tr['note']}',
+    ].where((x) => x.isNotEmpty).join(' · ');
+  }
 }
+
+String flightStateLabel(dynamic state) => switch (state) {
+      'on_time' => t('في موعدها', 'On time'),
+      'delayed' => t('متأخرة', 'Delayed'),
+      'changed' => t('تغيّر الموعد', 'Time changed'),
+      'boarding' => t('بدأ الصعود', 'Boarding'),
+      'departed' => t('أقلعت', 'Departed'),
+      'landed' => t('هبطت', 'Landed'),
+      'canceled' => t('أُلغيت الرحلة', 'Flight canceled'),
+      _ => '',
+    };
 
 class Recent {
   Recent(this.from, this.to, this.date);
@@ -289,6 +368,8 @@ class Notice {
         'issued' => t('تم إصدار حجزك', 'Your booking is issued'),
         'canceled' => t('تم إلغاء الحجز', 'Booking canceled'),
         'ticket' => t('تذكرتك جاهزة للتحميل', 'Your ticket is ready'),
+        'flight' => t('تحديث على حالة رحلتك', 'Your flight status changed'),
+        'reminder' => t('رحلتك غداً، استعد للسفر', 'Your trip is tomorrow'),
         _ => t('تحديث على حجزك', 'Booking update'),
       };
 
@@ -327,6 +408,15 @@ class AppState extends ChangeNotifier {
   bool onboarded = false;
 
   List<Notice> notices = [];
+
+  /// Travelers deleted here that the account copy should drop too.
+  List<String> removedTravelers = [];
+
+  /// This device's support conversation: its id and the key that proves it.
+  String chatId = '', chatKey = '';
+
+  /// Replies from the support team not yet read.
+  int supportUnread = 0;
   bool get signedIn => token.isNotEmpty;
   int get unread => notices.where((n) => !n.read).length;
   SharedPreferences? _p;
@@ -348,6 +438,10 @@ class AppState extends ChangeNotifier {
       accountPhone = j['accountPhone'] ?? '';
       onboarded = j['onboarded'] ?? false;
       notices = [for (final x in j['notices'] ?? []) Notice.fromJson(x)];
+      removedTravelers = List<String>.from(j['removedTravelers'] ?? []);
+      chatId = j['chatId'] ?? '';
+      chatKey = j['chatKey'] ?? '';
+      supportUnread = j['supportUnread'] ?? 0;
     } catch (_) {
       // Unreadable saved state: start clean rather than crash on launch.
     }
@@ -369,6 +463,10 @@ class AppState extends ChangeNotifier {
           'accountPhone': accountPhone,
           'onboarded': onboarded,
           'notices': notices,
+          'removedTravelers': removedTravelers,
+          'chatId': chatId,
+          'chatKey': chatKey,
+          'supportUnread': supportUnread,
         }));
   }
 
@@ -393,6 +491,7 @@ class AppState extends ChangeNotifier {
         if (b.synced && b.status == 'canceled') await Api.cancel(b);
       }
       if (signedIn) {
+        await syncTravelers();
         final r = await Api.myBookings();
         if (r.status == 401) {
           _signedOut();
@@ -410,24 +509,89 @@ class AppState extends ChangeNotifier {
         final st = await Api.status(mine);
         final statuses = (st?['statuses'] ?? {}) as Map;
         final tickets = (st?['tickets'] ?? {}) as Map;
+        final tracking = (st?['tracking'] ?? {}) as Map;
         for (final b in mine) {
           final s = statuses[b.id];
           if (s is String) b.status = s;
           if (tickets[b.id] is bool) b.ticket = tickets[b.id];
+          if (tracking[b.id] is Map) {
+            b.tracking = Map<String, dynamic>.from(tracking[b.id]);
+          }
         }
         final known = {for (final n in notices) n.id};
+        final recent = DateTime.now().subtract(const Duration(days: 2));
         for (final n in (st?['notifications'] ?? []) as List) {
           if (known.contains(n['id'])) continue;
-          notices.add(Notice(n['id'], n['booking_id'], n['kind'],
-              DateTime.parse(n['at']).toLocal()));
+          final notice = Notice(n['id'], n['booking_id'], n['kind'],
+              DateTime.parse(n['at']).toLocal());
+          notices.add(notice);
+          // News from the last two days also shows as a phone notification.
+          if (notice.at.isAfter(recent)) {
+            LocalNotify.show(notice.id, notice.title,
+                [notice.booking?.title ?? '', notice.bookingId].where((x) => x.isNotEmpty).join(' · '));
+          }
         }
         notices.sort((a, b) => b.id.compareTo(a.id));
         if (notices.length > 100) notices = notices.sublist(0, 100);
       }
+      await _checkSupport();
       save();
     } finally {
       _syncing = false;
     }
+  }
+
+  /// Whether the support team replied since the chat was last opened.
+  Future<void> _checkSupport() async {
+    if (chatId.isEmpty) return;
+    final r = await Api.support(after: 0, peek: true);
+    final n = r.data?['unread'];
+    if (n is! int) return;
+    if (n > supportUnread) {
+      LocalNotify.show(900000 + n, t('رد جديد من الدعم', 'New reply from support'),
+          t('افتح المحادثة لقراءة الرد', 'Open the chat to read it'));
+    }
+    supportUnread = n;
+  }
+
+  /// Creates this device's support conversation id on first use.
+  void ensureChat() {
+    if (chatId.isNotEmpty) return;
+    final r = Random.secure();
+    String hex(int n) => List.generate(n, (_) => r.nextInt(16).toRadixString(16)).join();
+    chatId = 'C${hex(16)}';
+    chatKey = hex(32);
+    save();
+  }
+
+  // ---------------------------------------------------------------- travelers
+
+  /// Adds or updates a saved traveler, here and in the account.
+  void putTraveler(Traveler tr) {
+    tr.updated = DateTime.now().millisecondsSinceEpoch;
+    if (!travelers.contains(tr)) travelers.add(tr);
+    save();
+    syncTravelers();
+  }
+
+  void deleteTraveler(Traveler tr) {
+    travelers.remove(tr);
+    removedTravelers.add(tr.id);
+    save();
+    syncTravelers();
+  }
+
+  /// Merges the saved travelers with the account's, newest edit winning.
+  Future<void> syncTravelers() async {
+    if (!signedIn) return;
+    final r = await Api.travelers(travelers, removedTravelers);
+    if (!r.ok) return;
+    travelers = [
+      for (final x in r.data!['travelers'] as List)
+        Traveler.fromJson(Map<String, dynamic>.from(x))
+    ];
+    removedTravelers = [];
+    save();
   }
 
   /// Called after the code is verified: guest bookings made on this device
@@ -443,6 +607,7 @@ class AppState extends ChangeNotifier {
     save();
     final local = bookings.where((b) => b.key.isNotEmpty && b.synced).toList();
     if (local.isNotEmpty) await Api.claim(local);
+    await syncTravelers();
     await sync();
   }
 
@@ -457,6 +622,9 @@ class AppState extends ChangeNotifier {
     accountPhone = '';
     bookings = bookings.where((b) => !b.synced).toList();
     notices = [];
+    // Passport details stay in the account, not on a signed-out phone.
+    travelers = [];
+    removedTravelers = [];
     save();
   }
 

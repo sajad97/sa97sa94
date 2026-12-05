@@ -73,6 +73,13 @@ class Api {
     ]
   });
 
+  /// The printable invoice of [b]; the page saves it as a PDF.
+  static Uri invoiceUrl(Booking b) => Uri.parse(
+      '$base/invoice/?id=${b.id}&key=${Uri.encodeQueryComponent(b.key)}');
+
+  /// A page of the website, e.g. '/terms/'.
+  static Uri page(String path) => Uri.parse('$base$path');
+
   /// Link that downloads the ticket PDF of [b].
   static Uri ticketUrl(Booking b) => Uri.parse(
       '$base/api/bookings/${b.id}/ticket?key=${Uri.encodeQueryComponent(b.key)}');
@@ -94,6 +101,27 @@ class Api {
         'items': [
           for (final b in list) {'id': b.id, 'key': b.key}
         ]
+      });
+
+  static Future<Res> travelers(List<Traveler> list, List<String> removed) =>
+      call('/me/travelers',
+          method: 'PUT', body: {'travelers': list, 'removed': removed});
+
+  // ------------------------------------------------------------------ support
+
+  /// Messages of this device's conversation after message [after]. With
+  /// [peek] the replies stay unread and the answer carries their count.
+  static Future<Res> support({int after = 0, bool peek = false}) => call(
+      '/support?chat=${app.chatId}&key=${app.chatKey}&after=$after${peek ? '&peek=1' : ''}');
+
+  static Future<Res> sendSupport(String text, int after) =>
+      call('/support', method: 'POST', body: {
+        'chat': app.chatId,
+        'key': app.chatKey,
+        'text': text,
+        'after': after,
+        'name': app.userName,
+        'phone': app.userPhone,
       });
 
   static Future<void> saveName(String name) =>
