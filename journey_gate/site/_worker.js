@@ -1,0 +1,733 @@
+// src/db.js
+var TABLES = [
+  `CREATE TABLE IF NOT EXISTS bookings (
+    id TEXT PRIMARY KEY, key TEXT NOT NULL, type TEXT NOT NULL,
+    title TEXT NOT NULL, subtitle TEXT NOT NULL, date TEXT NOT NULL,
+    amount INTEGER NOT NULL, method TEXT NOT NULL, lines TEXT NOT NULL,
+    name TEXT NOT NULL, phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
+    note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  "CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS ticket_chunks (booking_id TEXT NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (booking_id, idx))",
+  `CREATE TABLE IF NOT EXISTS staff (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+    role TEXT NOT NULL, pass TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)`,
+  "CREATE TABLE IF NOT EXISTS staff_sessions (token_hash TEXT PRIMARY KEY, staff_id INTEGER NOT NULL, expires INTEGER NOT NULL)",
+  `CREATE TABLE IF NOT EXISTS audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, staff_id INTEGER NOT NULL,
+    staff_name TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL)`,
+  "CREATE TABLE IF NOT EXISTS customers (phone TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, last_login TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS customer_sessions (token_hash TEXT PRIMARY KEY, phone TEXT NOT NULL, expires INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS otp (phone TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, booking_id TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS limits (k TEXT PRIMARY KEY, count INTEGER NOT NULL, window_start INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS notifications_booking ON notifications (booking_id)"
+];
+var COLUMNS = [
+  "ALTER TABLE bookings ADD COLUMN customer_phone TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE bookings ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'",
+  "ALTER TABLE bookings ADD COLUMN ticket_name TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE bookings ADD COLUMN ticket_size INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE bookings ADD COLUMN ticket_at TEXT NOT NULL DEFAULT ''"
+];
+var ready = false;
+async function prepare(db) {
+  if (ready) return;
+  await db.batch(TABLES.map((s) => db.prepare(s)));
+  const { results } = await db.prepare("PRAGMA table_info(bookings)").all();
+  const have = new Set(results.map((c) => c.name));
+  for (const sql of COLUMNS) {
+    if (!have.has(sql.split(" ")[5])) await db.prepare(sql).run();
+  }
+  await db.prepare("CREATE INDEX IF NOT EXISTS bookings_customer ON bookings (customer_phone)").run();
+  ready = true;
+}
+var DEFAULT_SETTINGS = {
+  whatsapp: "9647700000000",
+  phone: "+9647700000000",
+  email: "info@journeygate.app",
+  codes: { GATE10: 10 },
+  // Flight prices: 'mock' uses the app's sample fares, 'live' asks Duffel.
+  price_source: "mock",
+  fx: { USD: 1310, EUR: 1420, GBP: 1660 },
+  // IQD for one unit of each currency
+  markup: 5,
+  // percent added to live fares
+  telegram_chat_id: "",
+  wa_otp_template: "otp",
+  wa_update_template: ""
+};
+async function getSettings(db) {
+  const row = await db.prepare("SELECT v FROM settings WHERE k = 'main'").first();
+  return { ...DEFAULT_SETTINGS, ...row ? JSON.parse(row.v) : {} };
+}
+var bookingOut = (r, withKey = false) => ({
+  id: r.id,
+  type: r.type,
+  title: r.title,
+  subtitle: r.subtitle,
+  date: r.date,
+  amount: r.amount,
+  method: r.method,
+  lines: JSON.parse(r.lines),
+  name: r.name,
+  phone: r.phone,
+  status: r.status,
+  note: r.note,
+  created_at: r.created_at,
+  updated_at: r.updated_at,
+  customer_phone: r.customer_phone,
+  extra: JSON.parse(r.extra || "{}"),
+  ticket: r.ticket_size ? { name: r.ticket_name, size: r.ticket_size, at: r.ticket_at } : null,
+  ...withKey ? { key: r.key } : {}
+});
+
+// src/flights.js
+var DUFFEL_API = (env) => env.DUFFEL_API || "https://api.duffel.com";
+var CABINS = ["economy", "business", "first"];
+function isoMinutes(s) {
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/.exec(String(s || ""));
+  return m ? +(m[1] || 0) * 1440 + +(m[2] || 0) * 60 + +(m[3] || 0) : 0;
+}
+var minutesBetween = (a, b) => Math.round((Date.parse(b + "Z") - Date.parse(a + "Z")) / 6e4);
+function mapOffer(o, settings) {
+  const slice = o.slices?.[0];
+  const segs = slice?.segments || [];
+  if (!segs.length) return null;
+  const rate = settings.fx?.[o.total_currency];
+  if (!rate) return null;
+  const first = segs[0], last = segs[segs.length - 1];
+  const carrier = first.marketing_carrier || o.owner || {};
+  const layover = segs.slice(1).reduce((s, g, i) => s + minutesBetween(segs[i].arriving_at, g.departing_at), 0);
+  const bags = (first.passengers?.[0]?.baggages || []).filter((b) => b.type === "checked").reduce((s, b) => s + (b.quantity || 0), 0);
+  const iqd = Number(o.total_amount) * rate * (1 + (Number(settings.markup) || 0) / 100);
+  return {
+    offer: o.id,
+    expires: o.expires_at || null,
+    currency: o.total_currency,
+    amount: o.total_amount,
+    total: Math.ceil(iqd / 1e3) * 1e3,
+    airline: { code: carrier.iata_code || "", name: carrier.name || "", logo: carrier.logo_symbol_url || "" },
+    number: `${carrier.iata_code || ""}${first.marketing_carrier_flight_number || ""}`,
+    from: first.origin?.iata_code,
+    to: last.destination?.iata_code,
+    dep: first.departing_at,
+    arr: last.arriving_at,
+    minutes: isoMinutes(slice.duration) || segs.reduce((s, g) => s + isoMinutes(g.duration), 0) + layover,
+    via: segs.length > 1 ? segs[0].destination?.iata_code : null,
+    stops: segs.length - 1,
+    layover,
+    bags,
+    refundable: !!o.conditions?.refund_before_departure?.allowed
+  };
+}
+async function searchFlights(env, settings, q) {
+  const passengers = [
+    ...Array(q.adults).fill({ type: "adult" }),
+    ...Array(q.children).fill({ age: 8 }),
+    ...Array(q.infants).fill({ type: "infant_without_seat" })
+  ];
+  const r = await fetch(`${DUFFEL_API(env)}/air/offer_requests?return_offers=true&supplier_timeout=15000`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.DUFFEL_TOKEN}`,
+      "Duffel-Version": "v2",
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: JSON.stringify({
+      data: {
+        slices: [{ origin: q.from, destination: q.to, departure_date: q.date }],
+        passengers,
+        cabin_class: CABINS[q.cabin] || "economy",
+        max_connections: 1
+      }
+    })
+  });
+  if (!r.ok) throw new Error(`duffel ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  const offers = (await r.json()).data?.offers || [];
+  return offers.map((o) => mapOffer(o, settings)).filter(Boolean).sort((a, b) => a.total - b.total).slice(0, 40);
+}
+
+// src/util.js
+var CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET,POST,PATCH,PUT,DELETE,OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type,Authorization,X-File-Name"
+};
+var json = (data, status = 200) => new Response(JSON.stringify(data), {
+  status,
+  headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...CORS }
+});
+var fail = (status, error) => json({ error }, status);
+var str = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : "";
+var now = () => (/* @__PURE__ */ new Date()).toISOString();
+var hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+var randomHex = (bytes = 32) => hex(crypto.getRandomValues(new Uint8Array(bytes)));
+var sha256 = async (s) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+var otpCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0");
+async function sameSecret(a, b) {
+  const [x, y] = await Promise.all([sha256(String(a)), sha256(String(b))]);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return diff === 0;
+}
+var ITER = 1e5;
+async function pbkdf2(password, salt) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: ITER },
+    key,
+    256
+  ));
+}
+async function hashPassword(password) {
+  const salt = randomHex(16);
+  return `${salt}:${await pbkdf2(password, salt)}`;
+}
+async function checkPassword(password, stored) {
+  const [salt, want] = String(stored).split(":");
+  if (!salt || !want) return false;
+  return sameSecret(await pbkdf2(password, salt), want);
+}
+function normPhone(raw) {
+  let d = String(raw || "").replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.length === 11 && d.startsWith("07")) d = "964" + d.slice(1);
+  else if (d.length === 10 && d.startsWith("7")) d = "964" + d;
+  return /^[1-9]\d{9,14}$/.test(d) ? d : "";
+}
+async function allow(db, key, limit, windowSec) {
+  const t = Date.now();
+  const row = await db.prepare("SELECT count, window_start FROM limits WHERE k = ?").bind(key).first();
+  if (!row || t - row.window_start > windowSec * 1e3) {
+    await db.prepare("INSERT INTO limits (k, count, window_start) VALUES (?, 1, ?) ON CONFLICT(k) DO UPDATE SET count = 1, window_start = excluded.window_start").bind(key, t).run();
+    return true;
+  }
+  if (row.count >= limit) return false;
+  await db.prepare("UPDATE limits SET count = count + 1 WHERE k = ?").bind(key).run();
+  return true;
+}
+var bearer = (request) => (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+
+// src/notify.js
+var WA_API = (env) => env.WHATSAPP_API || "https://graph.facebook.com/v21.0";
+var TG_API = (env) => env.TELEGRAM_API || "https://api.telegram.org";
+var STATUS_AR = { active: "\u0642\u064A\u062F \u0627\u0644\u0645\u0631\u0627\u062C\u0639\u0629", confirmed: "\u0645\u0624\u0643\u062F", issued: "\u062A\u0645 \u0627\u0644\u0625\u0635\u062F\u0627\u0631", canceled: "\u0645\u0644\u063A\u0649" };
+var whatsappReady = (env) => !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID);
+async function whatsappTemplate(env, to, name, params, button) {
+  const components = [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }];
+  if (button) components.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: button }] });
+  const r = await fetch(`${WA_API(env)}/${env.WHATSAPP_PHONE_ID}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to,
+      type: "template",
+      template: { name, language: { code: "ar" }, components }
+    })
+  });
+  if (!r.ok) throw new Error(`whatsapp ${r.status}: ${(await r.text()).slice(0, 300)}`);
+}
+var sendOtp = (env, settings, phone, code) => whatsappTemplate(env, phone, settings.wa_otp_template || "otp", [code], code);
+async function telegram(env, settings, text) {
+  if (!env.TELEGRAM_BOT_TOKEN || !settings.telegram_chat_id) return;
+  try {
+    const r = await fetch(`${TG_API(env)}/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: settings.telegram_chat_id, text, disable_web_page_preview: true })
+    });
+    if (!r.ok) console.error("telegram", r.status, (await r.text()).slice(0, 300));
+  } catch (e) {
+    console.error("telegram", e);
+  }
+}
+var newBookingText = (b, origin) => [
+  `\u{1F9F3} \u062D\u062C\u0632 \u062C\u062F\u064A\u062F ${b.id}`,
+  b.title,
+  b.subtitle,
+  `${b.name} \xB7 ${b.phone}`,
+  `${Number(b.amount).toLocaleString("en-US")} \u062F.\u0639 \xB7 ${b.method}`,
+  `${origin}/admin/`
+].join("\n");
+async function notifyCustomer(env, db, settings, booking, kind) {
+  await db.prepare("INSERT INTO notifications (booking_id, kind, at) VALUES (?, ?, ?)").bind(booking.id, kind, now()).run();
+  const to = booking.customer_phone || booking.phone_norm;
+  if (!whatsappReady(env) || !settings.wa_update_template || !to) return;
+  const what = kind === "ticket" ? "\u062A\u0630\u0643\u0631\u062A\u0643 \u062C\u0627\u0647\u0632\u0629 \u0644\u0644\u062A\u062D\u0645\u064A\u0644 \u0645\u0646 \u0627\u0644\u062A\u0637\u0628\u064A\u0642" : `\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u062C\u0632: ${STATUS_AR[kind] || kind}`;
+  try {
+    await whatsappTemplate(env, to, settings.wa_update_template, [booking.id, what]);
+  } catch (e) {
+    console.error("whatsapp update", e);
+  }
+}
+
+// src/customer.js
+var TYPES = ["flight", "hotel", "visa", "esim"];
+var DAY = 864e5;
+async function customerOf(request, db) {
+  const token = bearer(request);
+  if (!token) return null;
+  const row = await db.prepare("SELECT phone, expires FROM customer_sessions WHERE token_hash = ?").bind(await sha256(token)).first();
+  if (!row || row.expires < Date.now()) return null;
+  return db.prepare("SELECT phone, name FROM customers WHERE phone = ?").bind(row.phone).first();
+}
+var forCustomer = (r) => ({ ...bookingOut(r, true), note: void 0 });
+async function readTicket(db, id) {
+  const { results } = await db.prepare("SELECT data FROM ticket_chunks WHERE booking_id = ? ORDER BY idx").bind(id).all();
+  return new Blob(results.map((r) => new Uint8Array(r.data)), { type: "application/pdf" });
+}
+var ticketResponse = async (db, row, inline = false) => new Response(await readTicket(db, row.id), {
+  headers: {
+    "Content-Type": "application/pdf",
+    "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="ticket-${row.id}.pdf"`,
+    "Cache-Control": "private, no-store",
+    "Access-Control-Allow-Origin": "*"
+  }
+});
+async function customerApi(request, env, ctx, path, url) {
+  const db = env.DB;
+  const method = request.method;
+  const body = method === "GET" ? {} : await request.json().catch(() => ({}));
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  if (path === "/config" && method === "GET") {
+    const s = await getSettings(db);
+    return json({
+      whatsapp: s.whatsapp,
+      phone: s.phone,
+      email: s.email,
+      live_prices: s.price_source === "live" && !!env.DUFFEL_TOKEN,
+      login: whatsappReady(env) || env.OTP_DEMO === "1"
+    });
+  }
+  if (path === "/discount" && method === "POST") {
+    if (!await allow(db, `code:${ip}`, 30, 3600)) return fail(429, "too many attempts");
+    const s = await getSettings(db);
+    return json({ percent: s.codes[str(body.code, 30).toUpperCase()] || 0 });
+  }
+  if (path === "/flights" && method === "GET") {
+    const s = await getSettings(db);
+    if (s.price_source !== "live" || !env.DUFFEL_TOKEN) return json({ source: "mock" });
+    const p = url.searchParams;
+    const q = {
+      from: str(p.get("from"), 3).toUpperCase(),
+      to: str(p.get("to"), 3).toUpperCase(),
+      date: str(p.get("date"), 10),
+      cabin: +p.get("cabin") || 0,
+      adults: Math.min(9, Math.max(1, +p.get("adults") || 1)),
+      children: Math.min(8, Math.max(0, +p.get("children") || 0)),
+      infants: Math.min(4, Math.max(0, +p.get("infants") || 0))
+    };
+    if (!/^[A-Z]{3}$/.test(q.from) || !/^[A-Z]{3}$/.test(q.to) || !/^\d{4}-\d{2}-\d{2}$/.test(q.date)) {
+      return fail(400, "invalid search");
+    }
+    if (!await allow(db, `search:${ip}`, 60, 600)) return fail(429, "too many searches");
+    const cacheKey = new Request(`https://cache.journeygate/flights?${new URLSearchParams(Object.entries(q))}`);
+    const cache = caches.default;
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+    try {
+      const res = json({ source: "live", flights: await searchFlights(env, s, q) });
+      res.headers.set("Cache-Control", "max-age=300");
+      ctx.waitUntil(cache.put(cacheKey, res.clone()));
+      res.headers.set("Cache-Control", "no-store");
+      return res;
+    } catch (e) {
+      console.error(e);
+      return fail(502, "flight search failed");
+    }
+  }
+  if (path === "/auth/otp" && method === "POST") {
+    const phone = normPhone(body.phone);
+    if (!phone) return fail(400, "invalid phone");
+    const demo = env.OTP_DEMO === "1";
+    if (!whatsappReady(env) && !demo) return fail(503, "login unavailable");
+    if (!await allow(db, `otp:${phone}`, 5, 3600) || !await allow(db, `otpip:${ip}`, 20, 3600)) {
+      return fail(429, "too many codes");
+    }
+    const code = otpCode();
+    await db.prepare(`INSERT INTO otp (phone, code_hash, expires, attempts) VALUES (?, ?, ?, 0)
+      ON CONFLICT(phone) DO UPDATE SET code_hash = excluded.code_hash, expires = excluded.expires, attempts = 0`).bind(phone, await sha256(`${phone}:${code}`), Date.now() + 10 * 6e4).run();
+    if (demo) {
+      console.log(`OTP for ${phone}: ${code}`);
+    } else {
+      try {
+        await sendOtp(env, await getSettings(db), phone, code);
+      } catch (e) {
+        console.error(e);
+        return fail(502, "could not send code");
+      }
+    }
+    return json({ ok: true, phone });
+  }
+  if (path === "/auth/verify" && method === "POST") {
+    const phone = normPhone(body.phone);
+    const row = phone && await db.prepare("SELECT * FROM otp WHERE phone = ?").bind(phone).first();
+    if (!row || row.expires < Date.now()) return fail(400, "code expired");
+    if (row.attempts >= 5) return fail(429, "too many attempts");
+    await db.prepare("UPDATE otp SET attempts = attempts + 1 WHERE phone = ?").bind(phone).run();
+    if (!await sameSecret(await sha256(`${phone}:${str(body.code, 6)}`), row.code_hash)) {
+      return fail(400, "wrong code");
+    }
+    await db.prepare("DELETE FROM otp WHERE phone = ?").bind(phone).run();
+    const t = now();
+    await db.prepare(`INSERT INTO customers (phone, name, created_at, last_login) VALUES (?, ?, ?, ?)
+      ON CONFLICT(phone) DO UPDATE SET last_login = excluded.last_login`).bind(phone, str(body.name, 80), t, t).run();
+    const token = randomHex();
+    await db.prepare("INSERT INTO customer_sessions (token_hash, phone, expires) VALUES (?, ?, ?)").bind(await sha256(token), phone, Date.now() + 180 * DAY).run();
+    const c = await db.prepare("SELECT phone, name FROM customers WHERE phone = ?").bind(phone).first();
+    return json({ token, phone: c.phone, name: c.name });
+  }
+  if (path === "/auth/logout" && method === "POST") {
+    await db.prepare("DELETE FROM customer_sessions WHERE token_hash = ?").bind(await sha256(bearer(request))).run();
+    return json({ ok: true });
+  }
+  if (path === "/me" && (method === "GET" || method === "PUT")) {
+    const me = await customerOf(request, db);
+    if (!me) return fail(401, "signed out");
+    if (method === "PUT") {
+      me.name = str(body.name, 80);
+      await db.prepare("UPDATE customers SET name = ? WHERE phone = ?").bind(me.name, me.phone).run();
+    }
+    return json(me);
+  }
+  if (path === "/me/bookings" && method === "GET") {
+    const me = await customerOf(request, db);
+    if (!me) return fail(401, "signed out");
+    const { results } = await db.prepare(
+      "SELECT * FROM bookings WHERE customer_phone = ? ORDER BY created_at DESC LIMIT 500"
+    ).bind(me.phone).all();
+    return json({ bookings: results.map(forCustomer) });
+  }
+  if (path === "/me/claim" && method === "POST") {
+    const me = await customerOf(request, db);
+    if (!me) return fail(401, "signed out");
+    const items = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
+    for (const it of items) {
+      await db.prepare("UPDATE bookings SET customer_phone = ? WHERE id = ? AND key = ? AND customer_phone = ''").bind(me.phone, str(it.id, 12), str(it.key, 64)).run();
+    }
+    return json({ ok: true });
+  }
+  if (path === "/bookings" && method === "POST") {
+    const b = {
+      id: str(body.id, 12),
+      key: str(body.key, 64),
+      type: str(body.type, 10),
+      title: str(body.title, 200),
+      subtitle: str(body.subtitle, 200),
+      date: str(body.date, 40),
+      method: str(body.method, 80),
+      name: str(body.name, 80),
+      phone: str(body.phone, 30)
+    };
+    const lines = Array.isArray(body.lines) ? body.lines.slice(0, 40).map((l) => str(l, 300)) : [];
+    const amount = Number.isInteger(body.amount) && body.amount >= 0 ? body.amount : -1;
+    const extra = JSON.stringify(body.extra && typeof body.extra === "object" ? body.extra : {});
+    if (!/^JG[A-Z0-9]{6}$/.test(b.id) || b.key.length < 16 || !TYPES.includes(b.type) || !b.title || !b.name || !b.phone || amount < 0 || extra.length > 4e3 || Number.isNaN(Date.parse(b.date))) {
+      return fail(400, "invalid booking");
+    }
+    if (!await allow(db, `book:${ip}`, 30, 3600)) return fail(429, "too many bookings");
+    const me = await customerOf(request, db);
+    const t = now();
+    const r = await db.prepare(
+      `INSERT OR IGNORE INTO bookings (id,key,type,title,subtitle,date,amount,method,lines,name,phone,created_at,updated_at,customer_phone,extra)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).bind(
+      b.id,
+      b.key,
+      b.type,
+      b.title,
+      b.subtitle,
+      b.date,
+      amount,
+      b.method,
+      JSON.stringify(lines),
+      b.name,
+      b.phone,
+      t,
+      t,
+      me?.phone || "",
+      extra
+    ).run();
+    const saved = await db.prepare("SELECT key FROM bookings WHERE id = ?").bind(b.id).first();
+    if (saved.key !== b.key) return fail(409, "reference already used");
+    if (r.meta.changes) {
+      ctx.waitUntil(getSettings(db).then((s) => telegram(env, s, newBookingText({ ...b, amount }, url.origin))));
+    }
+    return json({ ok: true });
+  }
+  if (path === "/bookings/status" && method === "POST") {
+    const items = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
+    const statuses = {}, tickets = {}, ids = [];
+    for (const it of items) {
+      const row = await db.prepare("SELECT id, status, ticket_size FROM bookings WHERE id = ? AND key = ?").bind(str(it.id, 12), str(it.key, 64)).first();
+      if (!row) continue;
+      statuses[row.id] = row.status;
+      tickets[row.id] = row.ticket_size > 0;
+      ids.push(row.id);
+    }
+    let notifications = [];
+    if (ids.length) {
+      const { results } = await db.prepare(
+        `SELECT id, booking_id, kind, at FROM notifications WHERE booking_id IN (${ids.map(() => "?").join(",")})
+         ORDER BY id DESC LIMIT 100`
+      ).bind(...ids).all();
+      notifications = results;
+    }
+    return json({ statuses, tickets, notifications });
+  }
+  if (path === "/bookings/cancel" && method === "POST") {
+    const row = await db.prepare("SELECT * FROM bookings WHERE id = ? AND key = ?").bind(str(body.id, 12), str(body.key, 64)).first();
+    if (!row) return fail(404, "not found");
+    if (row.status === "issued") return fail(409, "ticket already issued");
+    if (row.status !== "canceled") {
+      await db.prepare("UPDATE bookings SET status = 'canceled', updated_at = ? WHERE id = ?").bind(now(), row.id).run();
+      ctx.waitUntil(getSettings(db).then((s) => telegram(env, s, `\u274C \u0623\u0644\u063A\u0649 \u0627\u0644\u0632\u0628\u0648\u0646 \u0627\u0644\u062D\u062C\u0632 ${row.id}
+${row.title}
+${row.name} \xB7 ${row.phone}`)));
+    }
+    return json({ ok: true });
+  }
+  const tm = path.match(/^\/bookings\/(JG[A-Z0-9]{6})\/ticket$/);
+  if (tm && method === "GET") {
+    const row = await db.prepare("SELECT * FROM bookings WHERE id = ?").bind(tm[1]).first();
+    const key = url.searchParams.get("key") || "";
+    const me = row && !key ? await customerOf(request, db) : null;
+    const mine = row && (key && await sameSecret(key, row.key) || me && me.phone === row.customer_phone);
+    if (!mine || !row.ticket_size) return fail(404, "not found");
+    return ticketResponse(db, row, url.searchParams.has("view"));
+  }
+  return null;
+}
+
+// src/admin.js
+var STATUSES = ["active", "confirmed", "issued", "canceled"];
+var STATUS_AR2 = { active: "\u0642\u064A\u062F \u0627\u0644\u0645\u0631\u0627\u062C\u0639\u0629", confirmed: "\u0645\u0624\u0643\u062F", issued: "\u062A\u0645 \u0627\u0644\u0625\u0635\u062F\u0627\u0631", canceled: "\u0645\u0644\u063A\u0649" };
+var ROLES = ["owner", "agent"];
+var DAY2 = 864e5;
+var MAX_TICKET = 10 * 1024 * 1024;
+var CHUNK = 900 * 1024;
+var ROOT = { id: 0, username: "admin", name: "\u0627\u0644\u0645\u062F\u064A\u0631", role: "owner", active: 1 };
+async function staffOf(request, db) {
+  const token = bearer(request);
+  if (!token) return null;
+  const s = await db.prepare("SELECT staff_id, expires FROM staff_sessions WHERE token_hash = ?").bind(await sha256(token)).first();
+  if (!s || s.expires < Date.now()) return null;
+  if (s.staff_id === 0) return ROOT;
+  const u = await db.prepare("SELECT id, username, name, role, active FROM staff WHERE id = ?").bind(s.staff_id).first();
+  return u && u.active ? u : null;
+}
+var log = (db, who, action, target, detail = "") => db.prepare("INSERT INTO audit (at, staff_id, staff_name, action, target, detail) VALUES (?, ?, ?, ?, ?, ?)").bind(now(), who.id, who.name, action, target, String(detail).slice(0, 500)).run();
+var staffOut = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, active: !!u.active, created_at: u.created_at });
+async function adminApi(request, env, ctx, path, url) {
+  const db = env.DB;
+  const method = request.method;
+  const isUpload = path.endsWith("/ticket") && method === "PUT";
+  const body = method === "GET" || isUpload ? {} : await request.json().catch(() => ({}));
+  if (path === "/login" && method === "POST") {
+    const username = str(body.username, 40).toLowerCase();
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!await allow(db, `login:${username}`, 10, 900)) return fail(429, "too many attempts");
+    let who = null;
+    if (username === "admin") {
+      if (!env.ADMIN_PASSWORD) return fail(503, "admin password is not set");
+      if (await sameSecret(password, env.ADMIN_PASSWORD)) who = ROOT;
+    } else {
+      const u = await db.prepare("SELECT * FROM staff WHERE username = ?").bind(username).first();
+      if (u && u.active && await checkPassword(password, u.pass)) who = u;
+    }
+    if (!who) return fail(401, "wrong username or password");
+    const token = randomHex();
+    await db.prepare("INSERT INTO staff_sessions (token_hash, staff_id, expires) VALUES (?, ?, ?)").bind(await sha256(token), who.id, Date.now() + 14 * DAY2).run();
+    await db.prepare("DELETE FROM staff_sessions WHERE expires < ?").bind(Date.now()).run();
+    await log(db, who, "login", who.username);
+    return json({ token, name: who.name, role: who.role, username: who.username });
+  }
+  const me = await staffOf(request, db);
+  if (!me) return fail(401, "unauthorized");
+  const owner = me.role === "owner";
+  if (path === "/me" && method === "GET") return json({ name: me.name, role: me.role, username: me.username });
+  if (path === "/logout" && method === "POST") {
+    await db.prepare("DELETE FROM staff_sessions WHERE token_hash = ?").bind(await sha256(bearer(request))).run();
+    return json({ ok: true });
+  }
+  if (path === "/bookings" && method === "GET") {
+    const { results } = await db.prepare("SELECT * FROM bookings ORDER BY created_at DESC LIMIT 3000").all();
+    return json({ bookings: results.map((r) => bookingOut(r)) });
+  }
+  const bm = path.match(/^\/bookings\/(JG[A-Z0-9]{6})(\/ticket)?$/);
+  if (bm) {
+    const row = await db.prepare("SELECT * FROM bookings WHERE id = ?").bind(bm[1]).first();
+    if (!row) return fail(404, "not found");
+    const settings = await getSettings(db);
+    const forNotify = { ...row, phone_norm: normPhone(row.phone) };
+    if (!bm[2] && method === "PATCH") {
+      const status = STATUSES.includes(body.status) ? body.status : row.status;
+      const note = typeof body.note === "string" ? str(body.note, 1e3) : row.note;
+      const t = now();
+      await db.prepare("UPDATE bookings SET status = ?, note = ?, updated_at = ? WHERE id = ?").bind(status, note, t, row.id).run();
+      if (status !== row.status) {
+        await log(db, me, "status", row.id, `${STATUS_AR2[row.status]} \u2192 ${STATUS_AR2[status]}`);
+        if (status !== "active") await notifyCustomer(env, db, settings, forNotify, status);
+      }
+      if (note !== row.note) await log(db, me, "note", row.id, note);
+      return json({ booking: bookingOut({ ...row, status, note, updated_at: t }) });
+    }
+    if (bm[2] && method === "GET") {
+      if (!row.ticket_size) return fail(404, "no ticket");
+      return ticketResponse(db, row, true);
+    }
+    if (bm[2] && method === "PUT") {
+      const buf = new Uint8Array(await request.arrayBuffer());
+      if (!buf.length || buf.length > MAX_TICKET) return fail(413, "file must be under 10 MB");
+      if (String.fromCharCode(...buf.slice(0, 5)) !== "%PDF-") return fail(400, "not a pdf");
+      let name = "ticket.pdf";
+      try {
+        name = str(decodeURIComponent(request.headers.get("X-File-Name") || ""), 120) || name;
+      } catch {
+      }
+      const stmts = [db.prepare("DELETE FROM ticket_chunks WHERE booking_id = ?").bind(row.id)];
+      for (let i = 0, n = 0; i < buf.length; i += CHUNK, n++) {
+        stmts.push(db.prepare("INSERT INTO ticket_chunks (booking_id, idx, data) VALUES (?, ?, ?)").bind(row.id, n, buf.slice(i, i + CHUNK)));
+      }
+      const t = now();
+      stmts.push(db.prepare("UPDATE bookings SET ticket_name = ?, ticket_size = ?, ticket_at = ?, updated_at = ? WHERE id = ?").bind(name, buf.length, t, t, row.id));
+      await db.batch(stmts);
+      await log(db, me, "ticket", row.id, `${name} (${Math.ceil(buf.length / 1024)} KB)`);
+      await notifyCustomer(env, db, settings, forNotify, "ticket");
+      const fresh = await db.prepare("SELECT * FROM bookings WHERE id = ?").bind(row.id).first();
+      return json({ booking: bookingOut(fresh) });
+    }
+    if (bm[2] && method === "DELETE") {
+      const t = now();
+      await db.batch([
+        db.prepare("DELETE FROM ticket_chunks WHERE booking_id = ?").bind(row.id),
+        db.prepare("UPDATE bookings SET ticket_name = '', ticket_size = 0, ticket_at = '', updated_at = ? WHERE id = ?").bind(t, row.id)
+      ]);
+      await log(db, me, "ticket_delete", row.id, row.ticket_name);
+      const fresh = await db.prepare("SELECT * FROM bookings WHERE id = ?").bind(row.id).first();
+      return json({ booking: bookingOut(fresh) });
+    }
+  }
+  if (!owner) return fail(403, "owners only");
+  if (path === "/staff" && method === "GET") {
+    const { results } = await db.prepare("SELECT * FROM staff ORDER BY id").all();
+    return json({ staff: [staffOut({ ...ROOT, created_at: "" }), ...results.map(staffOut)] });
+  }
+  if (path === "/staff" && method === "POST") {
+    const username = str(body.username, 40).toLowerCase();
+    const name = str(body.name, 80);
+    const role = ROLES.includes(body.role) ? body.role : "agent";
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!/^[a-z0-9._-]{3,40}$/.test(username) || username === "admin") return fail(400, "invalid username");
+    if (!name) return fail(400, "name is required");
+    if (password.length < 8) return fail(400, "password must be at least 8 characters");
+    const exists = await db.prepare("SELECT id FROM staff WHERE username = ?").bind(username).first();
+    if (exists) return fail(409, "username taken");
+    await db.prepare("INSERT INTO staff (username, name, role, pass, active, created_at) VALUES (?, ?, ?, ?, 1, ?)").bind(username, name, role, await hashPassword(password), now()).run();
+    await log(db, me, "staff_add", username, `${name} \xB7 ${role}`);
+    const u = await db.prepare("SELECT * FROM staff WHERE username = ?").bind(username).first();
+    return json({ staff: staffOut(u) });
+  }
+  const sm = path.match(/^\/staff\/(\d+)$/);
+  if (sm && method === "PATCH") {
+    const u = await db.prepare("SELECT * FROM staff WHERE id = ?").bind(+sm[1]).first();
+    if (!u) return fail(404, "not found");
+    const name = typeof body.name === "string" && str(body.name, 80) ? str(body.name, 80) : u.name;
+    const role = ROLES.includes(body.role) ? body.role : u.role;
+    const active = typeof body.active === "boolean" ? body.active ? 1 : 0 : u.active;
+    let pass = u.pass;
+    const changes = [];
+    if (typeof body.password === "string" && body.password) {
+      if (body.password.length < 8) return fail(400, "password must be at least 8 characters");
+      pass = await hashPassword(body.password);
+      changes.push("\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631");
+    }
+    if (name !== u.name) changes.push(`\u0627\u0644\u0627\u0633\u0645: ${name}`);
+    if (role !== u.role) changes.push(`\u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0629: ${role}`);
+    if (active !== u.active) changes.push(active ? "\u062A\u0641\u0639\u064A\u0644" : "\u0625\u064A\u0642\u0627\u0641");
+    await db.prepare("UPDATE staff SET name = ?, role = ?, active = ?, pass = ? WHERE id = ?").bind(name, role, active, pass, u.id).run();
+    if (!active || pass !== u.pass) await db.prepare("DELETE FROM staff_sessions WHERE staff_id = ?").bind(u.id).run();
+    if (changes.length) await log(db, me, "staff_edit", u.username, changes.join("\u060C "));
+    return json({ staff: staffOut({ ...u, name, role, active }) });
+  }
+  if (path === "/audit" && method === "GET") {
+    const before = +url.searchParams.get("before") || 0;
+    const { results } = await db.prepare(
+      `SELECT * FROM audit ${before ? "WHERE id < ?" : ""} ORDER BY id DESC LIMIT 200`
+    ).bind(...before ? [before] : []).all();
+    return json({ entries: results });
+  }
+  if (path === "/settings" && method === "GET") {
+    return json({
+      ...await getSettings(db),
+      // Which secrets are set on the server; their values are never sent.
+      secrets: {
+        duffel: !!env.DUFFEL_TOKEN,
+        telegram: !!env.TELEGRAM_BOT_TOKEN,
+        whatsapp: !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID)
+      }
+    });
+  }
+  if (path === "/settings" && method === "PUT") {
+    const codes = {};
+    for (const [k, v] of Object.entries(body.codes || {}).slice(0, 50)) {
+      const code = str(k, 30).toUpperCase(), pct = Number(v);
+      if (/^[A-Z0-9]{3,30}$/.test(code) && Number.isInteger(pct) && pct >= 1 && pct <= 90) codes[code] = pct;
+    }
+    const fx = {};
+    for (const [k, v] of Object.entries(body.fx || {}).slice(0, 10)) {
+      const cur = str(k, 3).toUpperCase(), rate = Number(v);
+      if (/^[A-Z]{3}$/.test(cur) && rate > 0 && rate < 1e5) fx[cur] = rate;
+    }
+    const markup = Number(body.markup);
+    const s = {
+      whatsapp: str(body.whatsapp, 20).replace(/\D/g, ""),
+      phone: str(body.phone, 20),
+      email: str(body.email, 80),
+      codes,
+      price_source: body.price_source === "live" ? "live" : "mock",
+      fx: Object.keys(fx).length ? fx : DEFAULT_SETTINGS.fx,
+      markup: markup >= 0 && markup <= 50 ? markup : DEFAULT_SETTINGS.markup,
+      telegram_chat_id: str(body.telegram_chat_id, 40),
+      wa_otp_template: str(body.wa_otp_template, 60) || DEFAULT_SETTINGS.wa_otp_template,
+      wa_update_template: str(body.wa_update_template, 60)
+    };
+    if (!s.whatsapp || !s.phone) return fail(400, "whatsapp and phone are required");
+    const before = await getSettings(db);
+    await db.prepare("INSERT INTO settings (k, v) VALUES ('main', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(s)).run();
+    const changed = Object.keys(s).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(before[k]));
+    if (changed.length) await log(db, me, "settings", "settings", changed.join("\u060C "));
+    return json(s);
+  }
+  if (path === "/telegram/test" && method === "POST") {
+    if (!env.TELEGRAM_BOT_TOKEN) return fail(400, "TELEGRAM_BOT_TOKEN is not set");
+    const s = await getSettings(db);
+    if (!s.telegram_chat_id) return fail(400, "chat id is not set");
+    await telegram(env, s, `\u2705 \u062A\u062C\u0631\u0628\u0629 \u0625\u0634\u0639\u0627\u0631\u0627\u062A \u0628\u0648\u0627\u0628\u0629 \u0627\u0644\u0631\u062D\u0644\u0629 \u0645\u0646 ${me.name}`);
+    return json({ ok: true });
+  }
+  return fail(404, "not found");
+}
+
+// src/worker.js
+var worker_default = {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    try {
+      await prepare(env.DB);
+      const path = url.pathname.slice(4);
+      if (path.startsWith("/admin/")) return await adminApi(request, env, ctx, path.slice(6), url);
+      return await customerApi(request, env, ctx, path, url) || fail(404, "not found");
+    } catch (e) {
+      console.error(e);
+      return fail(500, "server error");
+    }
+  }
+};
+export {
+  worker_default as default
+};

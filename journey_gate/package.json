@@ -1,0 +1,10 @@
+{
+  "name": "journey-gate-server",
+  "private": true,
+  "scripts": {
+    "build:worker": "esbuild src/worker.js --bundle --format=esm --platform=neutral --outfile=site/_worker.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

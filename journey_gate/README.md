@@ -58,17 +58,29 @@ flutter build apk      # نسخة أندرويد
 
 ## النشر على Cloudflare
 
-`wrangler.jsonc` يعرّف Worker يخدم المجلد `site/` مع الـ API، وينشئ قاعدة D1 عند أول نشر:
+الموقع يُنشر على **Cloudflare Pages** المربوط بـ GitHub (فرع `main`)، وكل دفع ينشر تلقائياً. إعدادات المشروع في Pages:
+
+- Root directory: `journey_gate`
+- Build command: فارغ
+- Build output directory: `site`
+
+`wrangler.jsonc` يربط قاعدة D1، والسيرفر في `src/` مجمّع في `site/_worker.js` الذي يشغّله Pages لمسارات `/api/*` فقط (`site/_routes.json`). بعد أي تعديل في `src/` أعد تجميعه:
+
+```bash
+npm install
+npm run build:worker
+```
+
+المسارات:
 
 - `/` صفحة الهبوط (`site/index.html`)
 - `/app/` نسخة الويب من التطبيق
 - `/admin/` لوحة الإدارة، و`/api/*` السيرفر
 - `/download/journey-gate.apk` ملف أندرويد
 
-```bash
-cd journey_gate
-npx wrangler deploy        # ينشر على journey-gat.fbgfft.workers.dev
-```
+المفاتيح السرية تُضاف من إعدادات مشروع Pages ← Variables and Secrets.
+
+بديل: النشر كـ Worker بمفتاح API: `npx wrangler deploy -c wrangler.worker.jsonc`.
 
 بعد تعديل كود التطبيق أعد توليد `/app/` وملف APK:
 
