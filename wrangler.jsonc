@@ -1,0 +1,17 @@
+// Cloudflare Worker for the Journey Gate site (journey_gate/), for builds that
+// start at the repository root. journey_gate/wrangler.jsonc is the same Worker
+// for builds whose root directory is journey_gate.
+{
+  "name": "journey-gat",
+  "main": "journey_gate/src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./journey_gate/site",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "journey-gate", "database_id": "8aaf0b3b-92f1-4553-bfdf-dd39d4716b26" }
+  ]
+}
