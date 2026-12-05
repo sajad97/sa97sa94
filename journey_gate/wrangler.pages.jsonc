@@ -1,0 +1,15 @@
+// Alternative setup for Cloudflare Pages (unused): rename to wrangler.jsonc.
+// Pages publishes ./site on every push.
+// The server (src/) is bundled into site/_worker.js, which Pages runs for /api/*.
+// After changing src/, rebuild it with: npm run build:worker
+// Pages settings: root directory journey_gate, build command empty,
+// build output directory site. Secrets (ADMIN_PASSWORD, ...) go in the
+// project's Settings → Variables and Secrets.
+{
+  "name": "journey-gat",
+  "pages_build_output_dir": "./site",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "journey-gate", "database_id": "8aaf0b3b-92f1-4553-bfdf-dd39d4716b26" }
+  ]
+}

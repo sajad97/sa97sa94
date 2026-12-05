@@ -58,18 +58,13 @@ flutter build apk      # نسخة أندرويد
 
 ## النشر على Cloudflare
 
-الموقع يُنشر على **Cloudflare Pages** المربوط بـ GitHub (فرع `main`)، وكل دفع ينشر تلقائياً. إعدادات المشروع في Pages:
+الموقع يُنشر كـ **Cloudflare Worker** مربوط بـ GitHub (فرع `main`)، وكل دفع ينشر تلقائياً. إعدادات البناء في الووركر:
 
-- Root directory: `journey_gate`
+- Deploy command: `npx wrangler deploy`
+- Root directory (Advanced settings): `journey_gate`
 - Build command: فارغ
-- Build output directory: `site`
 
-`wrangler.jsonc` يربط قاعدة D1، والسيرفر في `src/` مجمّع في `site/_worker.js` الذي يشغّله Pages لمسارات `/api/*` فقط (`site/_routes.json`). بعد أي تعديل في `src/` أعد تجميعه:
-
-```bash
-npm install
-npm run build:worker
-```
+`wrangler.jsonc` يعرّف الووركر وقاعدة D1، والسيرفر في `src/`. نسخة مجمّعة منه في `site/_worker.js` تُستعمل فقط إذا نُشر على Pages بدل Worker (`wrangler.pages.jsonc`)؛ بعد تعديل `src/` أعد تجميعها بـ `npm install && npm run build:worker`.
 
 المسارات:
 
@@ -78,9 +73,9 @@ npm run build:worker
 - `/admin/` لوحة الإدارة، و`/api/*` السيرفر
 - `/download/journey-gate.apk` ملف أندرويد
 
-المفاتيح السرية تُضاف من إعدادات مشروع Pages ← Variables and Secrets.
 
-بديل: النشر كـ Worker بمفتاح API: `npx wrangler deploy -c wrangler.worker.jsonc`.
+المفاتيح السرية تُضاف من إعدادات الووركر ← Variables and Secrets.
+
 
 بعد تعديل كود التطبيق أعد توليد `/app/` وملف APK:
 
