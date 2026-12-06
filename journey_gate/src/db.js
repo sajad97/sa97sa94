@@ -80,6 +80,8 @@ export const DEFAULT_SETTINGS = {
   tax_id: '',
   wa_otp_template: 'otp',
   wa_update_template: '',
+  wa_lang: 'ar', // language code of the WhatsApp templates
+  msg91_number: '', // WhatsApp number connected in MSG91 (country code first)
 };
 
 export async function getSettings(db) {

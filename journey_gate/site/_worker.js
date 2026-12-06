@@ -74,7 +74,11 @@ var DEFAULT_SETTINGS = {
   company_address: "\u0627\u0644\u0639\u0631\u0627\u0642",
   tax_id: "",
   wa_otp_template: "otp",
-  wa_update_template: ""
+  wa_update_template: "",
+  wa_lang: "ar",
+  // language code of the WhatsApp templates
+  msg91_number: ""
+  // WhatsApp number connected in MSG91 (country code first)
 };
 async function getSettings(db) {
   const row = await db.prepare("SELECT v FROM settings WHERE k = 'main'").first();
@@ -232,10 +236,46 @@ var bearer = (request) => (request.headers.get("Authorization") || "").replace(/
 
 // src/notify.js
 var WA_API = (env) => env.WHATSAPP_API || "https://graph.facebook.com/v21.0";
+var MSG91_API = (env) => env.MSG91_API || "https://api.msg91.com";
 var TG_API = (env) => env.TELEGRAM_API || "https://api.telegram.org";
 var STATUS_AR = { active: "\u0642\u064A\u062F \u0627\u0644\u0645\u0631\u0627\u062C\u0639\u0629", confirmed: "\u0645\u0624\u0643\u062F", issued: "\u062A\u0645 \u0627\u0644\u0625\u0635\u062F\u0627\u0631", canceled: "\u0645\u0644\u063A\u0649" };
-var whatsappReady = (env) => !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID);
-async function whatsappTemplate(env, to, name, params, button) {
+var msg91Number = (env, s) => String(s?.msg91_number || env.MSG91_WA_NUMBER || "").replace(/\D/g, "");
+var msg91Ready = (env, s) => !!(env.MSG91_AUTH_KEY && msg91Number(env, s));
+var whatsappReady = (env, s) => msg91Ready(env, s) || !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID);
+async function msg91Template(env, s, to, name, params, button) {
+  const components = {};
+  params.forEach((value, i) => components[`body_${i + 1}`] = { type: "text", value });
+  if (button) components.button_1 = { subtype: "url", type: "text", value: button };
+  const r = await fetch(`${MSG91_API(env)}/api/v5/whatsapp/whatsapp-outbound-message/bulk/`, {
+    method: "POST",
+    headers: { authkey: env.MSG91_AUTH_KEY, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      integrated_number: msg91Number(env, s),
+      content_type: "template",
+      payload: {
+        messaging_product: "whatsapp",
+        type: "template",
+        template: {
+          name,
+          language: { code: s?.wa_lang || "ar", policy: "deterministic" },
+          namespace: null,
+          to_and_components: [{ to: [to], components }]
+        }
+      }
+    })
+  });
+  const text = await r.text();
+  let d = {};
+  try {
+    d = JSON.parse(text);
+  } catch {
+  }
+  if (!r.ok || d.hasError || d.status === "fail" || d.type === "error") {
+    throw new Error(`msg91 ${r.status}: ${text.slice(0, 300)}`);
+  }
+}
+async function whatsappTemplate(env, s, to, name, params, button) {
+  if (msg91Ready(env, s)) return msg91Template(env, s, to, name, params, button);
   const components = [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }];
   if (button) components.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: button }] });
   const r = await fetch(`${WA_API(env)}/${env.WHATSAPP_PHONE_ID}/messages`, {
@@ -245,12 +285,12 @@ async function whatsappTemplate(env, to, name, params, button) {
       messaging_product: "whatsapp",
       to,
       type: "template",
-      template: { name, language: { code: "ar" }, components }
+      template: { name, language: { code: s?.wa_lang || "ar" }, components }
     })
   });
   if (!r.ok) throw new Error(`whatsapp ${r.status}: ${(await r.text()).slice(0, 300)}`);
 }
-var sendOtp = (env, settings, phone, code) => whatsappTemplate(env, phone, settings.wa_otp_template || "otp", [code], code);
+var sendOtp = (env, settings, phone, code) => whatsappTemplate(env, settings, phone, settings.wa_otp_template || "otp", [code], code);
 async function telegram(env, settings, text) {
   if (!env.TELEGRAM_BOT_TOKEN || !settings.telegram_chat_id) return;
   try {
@@ -294,14 +334,14 @@ function trackingText(tr) {
 async function notifyCustomer(env, db, settings, booking, kind) {
   await db.prepare("INSERT INTO notifications (booking_id, kind, at) VALUES (?, ?, ?)").bind(booking.id, kind, now()).run();
   const to = booking.customer_phone || booking.phone_norm;
-  if (!whatsappReady(env) || !settings.wa_update_template || !to) return;
+  if (!whatsappReady(env, settings) || !settings.wa_update_template || !to) return;
   const what = {
     ticket: "\u062A\u0630\u0643\u0631\u062A\u0643 \u062C\u0627\u0647\u0632\u0629 \u0644\u0644\u062A\u062D\u0645\u064A\u0644 \u0645\u0646 \u0627\u0644\u062A\u0637\u0628\u064A\u0642",
     flight: `\u062A\u062D\u062F\u064A\u062B \u0639\u0644\u0649 \u0631\u062D\u0644\u062A\u0643: ${trackingText(booking.tracking_new)}`,
     reminder: "\u0631\u062D\u0644\u062A\u0643 \u063A\u062F\u0627\u064B\u060C \u062A\u0623\u0643\u062F \u0645\u0646 \u062C\u0648\u0627\u0632\u0643 \u0648\u0648\u0635\u0648\u0644\u0643 \u0644\u0644\u0645\u0637\u0627\u0631 \u0642\u0628\u0644 3 \u0633\u0627\u0639\u0627\u062A"
   }[kind] || `\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u062C\u0632: ${STATUS_AR[kind] || kind}`;
   try {
-    await whatsappTemplate(env, to, settings.wa_update_template, [booking.id, what]);
+    await whatsappTemplate(env, settings, to, settings.wa_update_template, [booking.id, what]);
   } catch (e) {
     console.error("whatsapp update", e);
   }
@@ -480,7 +520,7 @@ async function customerApi(request, env, ctx, path, url) {
       phone: s.phone,
       email: s.email,
       live_prices: s.price_source === "live" && !!env.DUFFEL_TOKEN,
-      login: whatsappReady(env) || env.OTP_DEMO === "1"
+      login: whatsappReady(env, s) || env.OTP_DEMO === "1"
     });
   }
   if (path === "/discount" && method === "POST") {
@@ -524,7 +564,7 @@ async function customerApi(request, env, ctx, path, url) {
     const phone = normPhone(body.phone);
     if (!phone) return fail(400, "invalid phone");
     const demo = env.OTP_DEMO === "1";
-    if (!whatsappReady(env) && !demo) return fail(503, "login unavailable");
+    if (!whatsappReady(env, await getSettings(db)) && !demo) return fail(503, "login unavailable");
     if (!await allow(db, `otp:${phone}`, 5, 3600) || !await allow(db, `otpip:${ip}`, 20, 3600)) {
       return fail(429, "too many codes");
     }
@@ -973,7 +1013,8 @@ async function adminApi(request, env, ctx, path, url) {
       secrets: {
         duffel: !!env.DUFFEL_TOKEN,
         telegram: !!env.TELEGRAM_BOT_TOKEN,
-        whatsapp: !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID)
+        whatsapp: !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID),
+        msg91: !!env.MSG91_AUTH_KEY
       }
     });
   }
@@ -1000,6 +1041,8 @@ async function adminApi(request, env, ctx, path, url) {
       telegram_chat_id: str(body.telegram_chat_id, 40),
       wa_otp_template: str(body.wa_otp_template, 60) || DEFAULT_SETTINGS.wa_otp_template,
       wa_update_template: str(body.wa_update_template, 60),
+      wa_lang: /^[a-z]{2}(_[A-Z]{2})?$/.test(body.wa_lang || "") ? body.wa_lang : "ar",
+      msg91_number: str(body.msg91_number, 20).replace(/\D/g, ""),
       company_name: str(body.company_name, 120) || DEFAULT_SETTINGS.company_name,
       company_address: str(body.company_address, 200),
       tax_id: str(body.tax_id, 40)

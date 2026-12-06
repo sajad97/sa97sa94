@@ -238,6 +238,7 @@ export async function adminApi(request, env, ctx, path, url) {
       secrets: {
         duffel: !!env.DUFFEL_TOKEN, telegram: !!env.TELEGRAM_BOT_TOKEN,
         whatsapp: !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID),
+        msg91: !!env.MSG91_AUTH_KEY,
       },
     });
   }
@@ -265,6 +266,8 @@ export async function adminApi(request, env, ctx, path, url) {
       telegram_chat_id: str(body.telegram_chat_id, 40),
       wa_otp_template: str(body.wa_otp_template, 60) || DEFAULT_SETTINGS.wa_otp_template,
       wa_update_template: str(body.wa_update_template, 60),
+      wa_lang: /^[a-z]{2}(_[A-Z]{2})?$/.test(body.wa_lang || '') ? body.wa_lang : 'ar',
+      msg91_number: str(body.msg91_number, 20).replace(/\D/g, ''),
       company_name: str(body.company_name, 120) || DEFAULT_SETTINGS.company_name,
       company_address: str(body.company_address, 200),
       tax_id: str(body.tax_id, 40),

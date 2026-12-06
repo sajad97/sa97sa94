@@ -52,7 +52,8 @@ flutter build apk      # نسخة أندرويد
 | --- | --- |
 | `ADMIN_PASSWORD` | كلمة مرور الحساب الرئيسي `admin` في اللوحة (مطلوب) |
 | `DUFFEL_TOKEN` | الأسعار الحقيقية للطيران |
-| `WHATSAPP_TOKEN`، `WHATSAPP_PHONE_ID` | رمز الدخول ورسائل الزبون عبر WhatsApp Cloud API |
+| `MSG91_AUTH_KEY` | واتساب عبر MSG91: رمز الدخول ورسائل الزبون (رقم واتساب MSG91 يُكتب في الإعدادات) |
+| `WHATSAPP_TOKEN`، `WHATSAPP_PHONE_ID` | بديل MSG91: واتساب مباشرة عبر WhatsApp Cloud API من Meta |
 | `TELEGRAM_BOT_TOKEN` | إشعارات الموظفين (ومعرّف المحادثة يُكتب في الإعدادات) |
 
 بدون مفاتيح واتساب يبقى الدخول برقم الهاتف معطلاً والتطبيق يعمل كضيف.

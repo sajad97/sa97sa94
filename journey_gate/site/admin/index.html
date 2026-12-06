@@ -385,6 +385,10 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
           <div class="field"><label for="st-tg">معرّف محادثة تيليغرام (Chat ID)</label>
             <div style="display:flex;gap:8px"><input id="st-tg" class="num" placeholder="-1001234567890"><button class="btn ghost small" id="tgTest" type="button">تجربة</button></div></div>
           <div class="grid2">
+            <div class="field"><label for="st-msg91">رقم واتساب المربوط بـ MSG91</label><input id="st-msg91" class="num" inputmode="tel" placeholder="9647XXXXXXXXX"></div>
+            <div class="field"><label for="st-wa-lang">لغة القوالب (رمز اللغة)</label><input id="st-wa-lang" class="num" placeholder="ar"></div>
+          </div>
+          <div class="grid2">
             <div class="field"><label for="st-wa-otp">قالب واتساب لرمز الدخول</label><input id="st-wa-otp" class="num" placeholder="otp"></div>
             <div class="field"><label for="st-wa-upd">قالب واتساب لتحديث الحجز</label><input id="st-wa-upd" class="num" placeholder="booking_update"></div>
           </div>
@@ -831,8 +835,9 @@ async function loadSettings() {
   for (const c of ['USD', 'EUR', 'GBP']) $('fx-' + c).value = s.fx[c] ?? '';
   $('st-markup').value = s.markup;
   $('st-co').value = s.company_name || ''; $('st-addr').value = s.company_address || ''; $('st-tax').value = s.tax_id || '';
+  $('st-msg91').value = s.msg91_number || ''; $('st-wa-lang').value = s.wa_lang || 'ar';
   $('st-tg').value = s.telegram_chat_id; $('st-wa-otp').value = s.wa_otp_template; $('st-wa-upd').value = s.wa_update_template;
-  $('secrets').innerHTML = [['duffel', 'DUFFEL_TOKEN — أسعار الطيران الحقيقية'], ['telegram', 'TELEGRAM_BOT_TOKEN — إشعارات الموظفين'], ['whatsapp', 'WHATSAPP_TOKEN و WHATSAPP_PHONE_ID — رمز الدخول ورسائل الزبون']]
+  $('secrets').innerHTML = [['duffel', 'DUFFEL_TOKEN — أسعار الطيران الحقيقية'], ['telegram', 'TELEGRAM_BOT_TOKEN — إشعارات الموظفين'], ['msg91', 'MSG91_AUTH_KEY — واتساب عبر MSG91 (رمز الدخول ورسائل الزبون)'], ['whatsapp', 'WHATSAPP_TOKEN و WHATSAPP_PHONE_ID — واتساب مباشر من Meta (بديل MSG91)']]
     .map(([k, l]) => `<div class="secret"><span class="dot ${s.secrets[k] ? 'on' : ''}"></span><span class="num">${l}</span><span style="color:var(--muted)">${s.secrets[k] ? 'مضبوط' : 'غير مضبوط'}</span></div>`).join('');
   if (priceSource === 'live' && !s.secrets.duffel) toast('الأسعار الحقيقية لن تعمل قبل ضبط DUFFEL_TOKEN');
 }
@@ -854,6 +859,7 @@ $('saveSettings').onclick = async () => {
       whatsapp: $('st-wa').value, phone: $('st-phone').value, email: $('st-email').value, codes,
       price_source: priceSource, fx, markup: Number($('st-markup').value),
       company_name: $('st-co').value, company_address: $('st-addr').value, tax_id: $('st-tax').value,
+      msg91_number: $('st-msg91').value, wa_lang: $('st-wa-lang').value.trim() || 'ar',
       telegram_chat_id: $('st-tg').value, wa_otp_template: $('st-wa-otp').value, wa_update_template: $('st-wa-upd').value,
     });
     await loadSettings(); toast('تم حفظ الإعدادات');

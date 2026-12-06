@@ -82,7 +82,7 @@ export async function customerApi(request, env, ctx, path, url) {
     return json({
       whatsapp: s.whatsapp, phone: s.phone, email: s.email,
       live_prices: s.price_source === 'live' && !!env.DUFFEL_TOKEN,
-      login: whatsappReady(env) || env.OTP_DEMO === '1',
+      login: whatsappReady(env, s) || env.OTP_DEMO === '1',
     });
   }
 
@@ -129,7 +129,7 @@ export async function customerApi(request, env, ctx, path, url) {
     const phone = normPhone(body.phone);
     if (!phone) return fail(400, 'invalid phone');
     const demo = env.OTP_DEMO === '1';
-    if (!whatsappReady(env) && !demo) return fail(503, 'login unavailable');
+    if (!whatsappReady(env, await getSettings(db)) && !demo) return fail(503, 'login unavailable');
     if (!(await allow(db, `otp:${phone}`, 5, 3600)) || !(await allow(db, `otpip:${ip}`, 20, 3600))) {
       return fail(429, 'too many codes');
     }
