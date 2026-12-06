@@ -796,7 +796,8 @@ Widget _dateField(BuildContext context, String label, DateTime? value,
             firstDate: first,
             lastDate: last,
             initialDate: value ?? initial,
-            initialEntryMode: DatePickerEntryMode.input,
+            initialEntryMode: DatePickerEntryMode.calendarOnly,
+            initialDatePickerMode: DatePickerMode.year,
             helpText: label);
         if (d != null) onPick(d);
       },
