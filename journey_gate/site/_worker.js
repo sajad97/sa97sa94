@@ -589,9 +589,11 @@ async function customerApi(request, env, ctx, path, url) {
         await sendOtp(env, await getSettings(db), phone, code);
       } catch (e) {
         console.error(e);
+        await db.prepare(`INSERT INTO settings (k, v) VALUES ('wa_error', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`).bind(JSON.stringify({ at: now(), error: String(e.message || e).slice(0, 400) })).run();
         return fail(502, "could not send code");
       }
     }
+    await db.prepare("DELETE FROM settings WHERE k = 'wa_error'").run();
     return json({ ok: true, phone });
   }
   if (path === "/auth/verify" && method === "POST") {
@@ -1028,7 +1030,8 @@ async function adminApi(request, env, ctx, path, url) {
         whatsapp: !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID),
         msg91: !!(env.MSG91_AUTH_KEY || s.keys.msg91),
         msg91_saved: !!s.keys.msg91
-      }
+      },
+      wa_error: JSON.parse((await db.prepare("SELECT v FROM settings WHERE k = 'wa_error'").first())?.v || "null")
     });
   }
   if (path === "/settings" && method === "PUT") {

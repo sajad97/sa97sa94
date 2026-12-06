@@ -145,9 +145,13 @@ export async function customerApi(request, env, ctx, path, url) {
         await sendOtp(env, await getSettings(db), phone, code);
       } catch (e) {
         console.error(e);
+        // Kept for the admin panel so staff can see why WhatsApp refused.
+        await db.prepare(`INSERT INTO settings (k, v) VALUES ('wa_error', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`)
+          .bind(JSON.stringify({ at: now(), error: String(e.message || e).slice(0, 400) })).run();
         return fail(502, 'could not send code');
       }
     }
+    await db.prepare("DELETE FROM settings WHERE k = 'wa_error'").run();
     return json({ ok: true, phone });
   }
 

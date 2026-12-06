@@ -242,6 +242,7 @@ export async function adminApi(request, env, ctx, path, url) {
         msg91: !!(env.MSG91_AUTH_KEY || s.keys.msg91),
         msg91_saved: !!s.keys.msg91,
       },
+      wa_error: JSON.parse((await db.prepare("SELECT v FROM settings WHERE k = 'wa_error'").first())?.v || 'null'),
     });
   }
 

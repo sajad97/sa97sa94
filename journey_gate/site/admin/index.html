@@ -841,6 +841,7 @@ async function loadSettings() {
   $('st-co').value = s.company_name || ''; $('st-addr').value = s.company_address || ''; $('st-tax').value = s.tax_id || '';
   $('st-msg91').value = s.msg91_number || ''; $('st-msg91key').value = '';
   $('msg91State').textContent = s.secrets.msg91 ? 'المفتاح محفوظ ✓ (لا يُعرض لأسباب أمنية). الصق مفتاحاً جديداً لاستبداله.' : 'لم يُحفظ مفتاح بعد.';
+  if (s.wa_error) $('msg91State').textContent += ' ⚠️ آخر محاولة إرسال واتساب فشلت (' + new Date(s.wa_error.at).toLocaleString('ar-IQ') + '): ' + s.wa_error.error;
   $('msg91Clear').hidden = !s.secrets.msg91_saved; $('st-wa-lang').value = s.wa_lang || 'ar';
   $('st-tg').value = s.telegram_chat_id; $('st-wa-otp').value = s.wa_otp_template; $('st-wa-upd').value = s.wa_update_template;
   $('secrets').innerHTML = [['duffel', 'DUFFEL_TOKEN — أسعار الطيران الحقيقية'], ['telegram', 'TELEGRAM_BOT_TOKEN — إشعارات الموظفين'], ['msg91', 'MSG91_AUTH_KEY — واتساب عبر MSG91 (رمز الدخول ورسائل الزبون)'], ['whatsapp', 'WHATSAPP_TOKEN و WHATSAPP_PHONE_ID — واتساب مباشر من Meta (بديل MSG91)']]
