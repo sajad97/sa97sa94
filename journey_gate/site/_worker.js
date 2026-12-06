@@ -82,7 +82,17 @@ var DEFAULT_SETTINGS = {
 };
 async function getSettings(db) {
   const row = await db.prepare("SELECT v FROM settings WHERE k = 'main'").first();
-  return { ...DEFAULT_SETTINGS, ...row ? JSON.parse(row.v) : {} };
+  const s = { ...DEFAULT_SETTINGS, ...row ? JSON.parse(row.v) : {} };
+  const keys = await db.prepare("SELECT v FROM settings WHERE k = 'keys'").first();
+  Object.defineProperty(s, "keys", { value: keys ? JSON.parse(keys.v) : {}, enumerable: false });
+  return s;
+}
+async function saveKey(db, name, value) {
+  const row = await db.prepare("SELECT v FROM settings WHERE k = 'keys'").first();
+  const keys = row ? JSON.parse(row.v) : {};
+  if (value) keys[name] = value;
+  else delete keys[name];
+  await db.prepare("INSERT INTO settings (k, v) VALUES ('keys', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(keys)).run();
 }
 var bookingOut = (r, withKey = false) => ({
   id: r.id,
@@ -240,7 +250,8 @@ var MSG91_API = (env) => env.MSG91_API || "https://api.msg91.com";
 var TG_API = (env) => env.TELEGRAM_API || "https://api.telegram.org";
 var STATUS_AR = { active: "\u0642\u064A\u062F \u0627\u0644\u0645\u0631\u0627\u062C\u0639\u0629", confirmed: "\u0645\u0624\u0643\u062F", issued: "\u062A\u0645 \u0627\u0644\u0625\u0635\u062F\u0627\u0631", canceled: "\u0645\u0644\u063A\u0649" };
 var msg91Number = (env, s) => String(s?.msg91_number || env.MSG91_WA_NUMBER || "").replace(/\D/g, "");
-var msg91Ready = (env, s) => !!(env.MSG91_AUTH_KEY && msg91Number(env, s));
+var msg91Key = (env, s) => env.MSG91_AUTH_KEY || s?.keys?.msg91 || "";
+var msg91Ready = (env, s) => !!(msg91Key(env, s) && msg91Number(env, s));
 var whatsappReady = (env, s) => msg91Ready(env, s) || !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID);
 async function msg91Template(env, s, to, name, params, button) {
   const components = {};
@@ -248,7 +259,7 @@ async function msg91Template(env, s, to, name, params, button) {
   if (button) components.button_1 = { subtype: "url", type: "text", value: button };
   const r = await fetch(`${MSG91_API(env)}/api/v5/whatsapp/whatsapp-outbound-message/bulk/`, {
     method: "POST",
-    headers: { authkey: env.MSG91_AUTH_KEY, "Content-Type": "application/json", Accept: "application/json" },
+    headers: { authkey: msg91Key(env, s), "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
       integrated_number: msg91Number(env, s),
       content_type: "template",
@@ -1007,14 +1018,16 @@ async function adminApi(request, env, ctx, path, url) {
     return json({ entries: results });
   }
   if (path === "/settings" && method === "GET") {
+    const s = await getSettings(db);
     return json({
-      ...await getSettings(db),
+      ...s,
       // Which secrets are set on the server; their values are never sent.
       secrets: {
         duffel: !!env.DUFFEL_TOKEN,
         telegram: !!env.TELEGRAM_BOT_TOKEN,
         whatsapp: !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID),
-        msg91: !!env.MSG91_AUTH_KEY
+        msg91: !!(env.MSG91_AUTH_KEY || s.keys.msg91),
+        msg91_saved: !!s.keys.msg91
       }
     });
   }
@@ -1049,6 +1062,15 @@ async function adminApi(request, env, ctx, path, url) {
     };
     if (!s.whatsapp || !s.phone) return fail(400, "whatsapp and phone are required");
     const before = await getSettings(db);
+    if (typeof body.msg91_key === "string" && body.msg91_key.trim()) {
+      const key = body.msg91_key.trim();
+      if (!/^[A-Za-z0-9]{10,100}$/.test(key)) return fail(400, "invalid msg91 key");
+      await saveKey(db, "msg91", key);
+      await log(db, me, "settings", "settings", "\u0645\u0641\u062A\u0627\u062D MSG91");
+    } else if (body.msg91_key_clear === true) {
+      await saveKey(db, "msg91", "");
+      await log(db, me, "settings", "settings", "\u062D\u0630\u0641 \u0645\u0641\u062A\u0627\u062D MSG91");
+    }
     await db.prepare("INSERT INTO settings (k, v) VALUES ('main', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(s)).run();
     const changed = Object.keys(s).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(before[k]));
     if (changed.length) await log(db, me, "settings", "settings", changed.join("\u060C "));

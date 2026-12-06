@@ -13,7 +13,9 @@ const STATUS_AR = { active: 'قيد المراجعة', confirmed: 'مؤكد', is
 // WhatsApp goes through MSG91 when its key and number are set, otherwise
 // straight through Meta's Cloud API.
 const msg91Number = (env, s) => String(s?.msg91_number || env.MSG91_WA_NUMBER || '').replace(/\D/g, '');
-const msg91Ready = (env, s) => !!(env.MSG91_AUTH_KEY && msg91Number(env, s));
+// The Cloudflare secret wins; otherwise the key saved from the admin panel.
+const msg91Key = (env, s) => env.MSG91_AUTH_KEY || s?.keys?.msg91 || '';
+const msg91Ready = (env, s) => !!(msg91Key(env, s) && msg91Number(env, s));
 export const whatsappReady = (env, s) => msg91Ready(env, s) || !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID);
 
 /**
@@ -26,7 +28,7 @@ async function msg91Template(env, s, to, name, params, button) {
   if (button) components.button_1 = { subtype: 'url', type: 'text', value: button };
   const r = await fetch(`${MSG91_API(env)}/api/v5/whatsapp/whatsapp-outbound-message/bulk/`, {
     method: 'POST',
-    headers: { authkey: env.MSG91_AUTH_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: { authkey: msg91Key(env, s), 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
       integrated_number: msg91Number(env, s),
       content_type: 'template',

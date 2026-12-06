@@ -385,6 +385,9 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
           <div class="field"><label for="st-tg">معرّف محادثة تيليغرام (Chat ID)</label>
             <div style="display:flex;gap:8px"><input id="st-tg" class="num" placeholder="-1001234567890"><button class="btn ghost small" id="tgTest" type="button">تجربة</button></div></div>
           <div class="grid2">
+            <div class="field" style="grid-column:1/-1"><label for="st-msg91key">مفتاح MSG91 (Auth Key)</label>
+              <div style="display:flex;gap:8px"><input id="st-msg91key" class="num" type="password" autocomplete="off" spellcheck="false" placeholder="الصق المفتاح هنا"><button class="btn ghost small" id="msg91Clear" type="button" hidden>حذف المفتاح</button></div>
+              <small id="msg91State" style="color:var(--muted)"></small></div>
             <div class="field"><label for="st-msg91">رقم واتساب المربوط بـ MSG91</label><input id="st-msg91" class="num" inputmode="tel" placeholder="9647XXXXXXXXX"></div>
             <div class="field"><label for="st-wa-lang">لغة القوالب (رمز اللغة)</label><input id="st-wa-lang" class="num" placeholder="ar"></div>
           </div>
@@ -436,6 +439,7 @@ const ERRORS = {
   'file must be under 10 MB': 'حجم الملف يجب أن يكون أقل من 10 MB',
   'TELEGRAM_BOT_TOKEN is not set': 'لم يُضبط مفتاح بوت تيليغرام على السيرفر',
   'chat id is not set': 'احفظ معرّف المحادثة أولاً',
+  'invalid msg91 key': 'مفتاح MSG91 غير صحيح، انسخه كما هو من لوحة MSG91',
 };
 
 async function call(path, method = 'GET', body, raw) {
@@ -835,7 +839,9 @@ async function loadSettings() {
   for (const c of ['USD', 'EUR', 'GBP']) $('fx-' + c).value = s.fx[c] ?? '';
   $('st-markup').value = s.markup;
   $('st-co').value = s.company_name || ''; $('st-addr').value = s.company_address || ''; $('st-tax').value = s.tax_id || '';
-  $('st-msg91').value = s.msg91_number || ''; $('st-wa-lang').value = s.wa_lang || 'ar';
+  $('st-msg91').value = s.msg91_number || ''; $('st-msg91key').value = '';
+  $('msg91State').textContent = s.secrets.msg91 ? 'المفتاح محفوظ ✓ (لا يُعرض لأسباب أمنية). الصق مفتاحاً جديداً لاستبداله.' : 'لم يُحفظ مفتاح بعد.';
+  $('msg91Clear').hidden = !s.secrets.msg91_saved; $('st-wa-lang').value = s.wa_lang || 'ar';
   $('st-tg').value = s.telegram_chat_id; $('st-wa-otp').value = s.wa_otp_template; $('st-wa-upd').value = s.wa_update_template;
   $('secrets').innerHTML = [['duffel', 'DUFFEL_TOKEN — أسعار الطيران الحقيقية'], ['telegram', 'TELEGRAM_BOT_TOKEN — إشعارات الموظفين'], ['msg91', 'MSG91_AUTH_KEY — واتساب عبر MSG91 (رمز الدخول ورسائل الزبون)'], ['whatsapp', 'WHATSAPP_TOKEN و WHATSAPP_PHONE_ID — واتساب مباشر من Meta (بديل MSG91)']]
     .map(([k, l]) => `<div class="secret"><span class="dot ${s.secrets[k] ? 'on' : ''}"></span><span class="num">${l}</span><span style="color:var(--muted)">${s.secrets[k] ? 'مضبوط' : 'غير مضبوط'}</span></div>`).join('');
@@ -843,6 +849,15 @@ async function loadSettings() {
 }
 $('tgTest').onclick = () => api('/telegram/test', 'POST').then(() => toast('أُرسلت رسالة تجربة')).catch((e) => toast(e.message));
 $('addCode').onclick = () => codeRow();
+$('msg91Clear').onclick = async () => {
+  if (!confirm('حذف مفتاح MSG91؟ سيتوقف إرسال رمز الدخول.')) return;
+  try {
+    const s = await api('/settings');
+    delete s.secrets;
+    await api('/settings', 'PUT', { ...s, msg91_key_clear: true });
+    await loadSettings(); toast('تم حذف المفتاح');
+  } catch (e) { toast(e.message); }
+};
 $('saveSettings').onclick = async () => {
   const codes = {};
   for (const row of $('codes').children) {
@@ -859,7 +874,7 @@ $('saveSettings').onclick = async () => {
       whatsapp: $('st-wa').value, phone: $('st-phone').value, email: $('st-email').value, codes,
       price_source: priceSource, fx, markup: Number($('st-markup').value),
       company_name: $('st-co').value, company_address: $('st-addr').value, tax_id: $('st-tax').value,
-      msg91_number: $('st-msg91').value, wa_lang: $('st-wa-lang').value.trim() || 'ar',
+      msg91_number: $('st-msg91').value, msg91_key: $('st-msg91key').value, wa_lang: $('st-wa-lang').value.trim() || 'ar',
       telegram_chat_id: $('st-tg').value, wa_otp_template: $('st-wa-otp').value, wa_update_template: $('st-wa-upd').value,
     });
     await loadSettings(); toast('تم حفظ الإعدادات');

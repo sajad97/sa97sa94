@@ -1,7 +1,7 @@
 // Admin panel API: staff sign-in, bookings, tickets, staff accounts, the
 // change log and settings. Owners can do everything; agents handle bookings.
 
-import { getSettings, bookingOut, DEFAULT_SETTINGS } from './db.js';
+import { getSettings, bookingOut, DEFAULT_SETTINGS, saveKey } from './db.js';
 import { ticketResponse, invoiceData } from './customer.js';
 import { notifyCustomer, telegram, trackingText } from './notify.js';
 import { adminSupport } from './support.js';
@@ -232,13 +232,15 @@ export async function adminApi(request, env, ctx, path, url) {
 
   // ----------------------------------------------------------------- settings
   if (path === '/settings' && method === 'GET') {
+    const s = await getSettings(db);
     return json({
-      ...(await getSettings(db)),
+      ...s,
       // Which secrets are set on the server; their values are never sent.
       secrets: {
         duffel: !!env.DUFFEL_TOKEN, telegram: !!env.TELEGRAM_BOT_TOKEN,
         whatsapp: !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID),
-        msg91: !!env.MSG91_AUTH_KEY,
+        msg91: !!(env.MSG91_AUTH_KEY || s.keys.msg91),
+        msg91_saved: !!s.keys.msg91,
       },
     });
   }
@@ -274,6 +276,16 @@ export async function adminApi(request, env, ctx, path, url) {
     };
     if (!s.whatsapp || !s.phone) return fail(400, 'whatsapp and phone are required');
     const before = await getSettings(db);
+    // The MSG91 key is write-only: a new value replaces it, "clear" removes it.
+    if (typeof body.msg91_key === 'string' && body.msg91_key.trim()) {
+      const key = body.msg91_key.trim();
+      if (!/^[A-Za-z0-9]{10,100}$/.test(key)) return fail(400, 'invalid msg91 key');
+      await saveKey(db, 'msg91', key);
+      await log(db, me, 'settings', 'settings', 'مفتاح MSG91');
+    } else if (body.msg91_key_clear === true) {
+      await saveKey(db, 'msg91', '');
+      await log(db, me, 'settings', 'settings', 'حذف مفتاح MSG91');
+    }
     await db.prepare("INSERT INTO settings (k, v) VALUES ('main', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")
       .bind(JSON.stringify(s)).run();
     const changed = Object.keys(s).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(before[k]));

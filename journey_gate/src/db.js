@@ -86,7 +86,20 @@ export const DEFAULT_SETTINGS = {
 
 export async function getSettings(db) {
   const row = await db.prepare("SELECT v FROM settings WHERE k = 'main'").first();
-  return { ...DEFAULT_SETTINGS, ...(row ? JSON.parse(row.v) : {}) };
+  const s = { ...DEFAULT_SETTINGS, ...(row ? JSON.parse(row.v) : {}) };
+  // Keys typed into the admin panel (when a Cloudflare secret is not set).
+  // Not enumerable, so they never leave the server with the settings.
+  const keys = await db.prepare("SELECT v FROM settings WHERE k = 'keys'").first();
+  Object.defineProperty(s, 'keys', { value: keys ? JSON.parse(keys.v) : {}, enumerable: false });
+  return s;
+}
+
+export async function saveKey(db, name, value) {
+  const row = await db.prepare("SELECT v FROM settings WHERE k = 'keys'").first();
+  const keys = row ? JSON.parse(row.v) : {};
+  if (value) keys[name] = value; else delete keys[name];
+  await db.prepare("INSERT INTO settings (k, v) VALUES ('keys', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")
+    .bind(JSON.stringify(keys)).run();
 }
 
 /** A booking as the admin panel and the app see it: no key, parsed fields. */
