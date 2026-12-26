@@ -35,6 +35,11 @@ const TABLES = [
     id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, sender TEXT NOT NULL,
     staff_name TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, at TEXT NOT NULL)`,
   'CREATE INDEX IF NOT EXISTS chat_messages_chat ON chat_messages (chat_id, id)',
+  // Tours and group departures: one JSON document each, see tours.js.
+  `CREATE TABLE IF NOT EXISTS tours (
+    id TEXT PRIMARY KEY, data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+    sort INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  'CREATE TABLE IF NOT EXISTS tour_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, created_at TEXT NOT NULL)',
 ];
 
 // Columns added after the first release.

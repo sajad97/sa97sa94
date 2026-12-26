@@ -54,7 +54,7 @@ table.items { width: 100%; border-collapse: collapse; margin-top: 6px; }
 <div id="out"><div class="msg">جارٍ تحميل الفاتورة…</div></div>
 <script>
 (function () {
-  var TYPE = { flight: 'تذكرة طيران', hotel: 'حجز فندق', visa: 'طلب فيزا', esim: 'شريحة eSIM' };
+  var TYPE = { flight: 'تذكرة طيران', hotel: 'حجز فندق', visa: 'طلب فيزا', esim: 'شريحة eSIM', tour: 'رحلة سياحية' };
   var STATUS = { active: 'قيد المراجعة', confirmed: 'مؤكد', issued: 'تم الإصدار', canceled: 'ملغى' };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var money = function (n) { return Number(n).toLocaleString('en-US'); };

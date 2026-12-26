@@ -32,7 +32,12 @@ var TABLES = [
   `CREATE TABLE IF NOT EXISTS chat_messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, sender TEXT NOT NULL,
     staff_name TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, at TEXT NOT NULL)`,
-  "CREATE INDEX IF NOT EXISTS chat_messages_chat ON chat_messages (chat_id, id)"
+  "CREATE INDEX IF NOT EXISTS chat_messages_chat ON chat_messages (chat_id, id)",
+  // Tours and group departures: one JSON document each, see tours.js.
+  `CREATE TABLE IF NOT EXISTS tours (
+    id TEXT PRIMARY KEY, data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+    sort INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  "CREATE TABLE IF NOT EXISTS tour_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, created_at TEXT NOT NULL)"
 ];
 var COLUMNS = [
   "ALTER TABLE bookings ADD COLUMN customer_phone TEXT NOT NULL DEFAULT ''",
@@ -382,14 +387,14 @@ async function customerSupport(request, env, ctx, path, url, body, me) {
   const method = request.method;
   const ip = request.headers.get("CF-Connecting-IP") || "local";
   if (path === "/support" && method === "GET") {
-    const p = url.searchParams;
-    const c = await chatOf(db, str(p.get("chat"), 17), str(p.get("key"), 64));
+    const p2 = url.searchParams;
+    const c = await chatOf(db, str(p2.get("chat"), 17), str(p2.get("key"), 64));
     if (!c) return json({ messages: [], unread: 0 });
-    const messages = await messagesOf(db, c.id, +p.get("after") || 0);
-    if (p.get("peek") !== "1" && c.unread_customer) {
+    const messages = await messagesOf(db, c.id, +p2.get("after") || 0);
+    if (p2.get("peek") !== "1" && c.unread_customer) {
       await db.prepare("UPDATE chats SET unread_customer = 0 WHERE id = ?").bind(c.id).run();
     }
-    return json({ messages, unread: p.get("peek") === "1" ? c.unread_customer : 0 });
+    return json({ messages, unread: p2.get("peek") === "1" ? c.unread_customer : 0 });
   }
   if (path === "/support" && method === "POST") {
     const id = str(body.chat, 17), key = str(body.key, 64);
@@ -458,9 +463,544 @@ async function adminSupport(request, env, path, url, body, me, log2) {
   return fail(404, "not found");
 }
 
-// src/customer.js
-var TYPES = ["flight", "hotel", "visa", "esim"];
+// src/tours-photos.js
+var PHOTOS = {
+  "istanbul-bursa": [
+    {
+      "src": "/tours/istanbul-bursa-1.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/istanbul-bursa-2.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/istanbul-bursa-3.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/istanbul-bursa-4.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    }
+  ],
+  "cappadocia": [
+    {
+      "src": "/tours/cappadocia-1.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    }
+  ],
+  "georgia": [
+    {
+      "src": "/tours/georgia-1.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/georgia-2.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    }
+  ],
+  "baku": [
+    {
+      "src": "/tours/baku-1.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    }
+  ],
+  "dubai": [
+    {
+      "src": "/tours/dubai-1.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/dubai-2.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/dubai-3.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/dubai-4.jpg",
+      "credit": "PA \xB7 CC BY-SA 4.0 \xB7 Wikimedia Commons",
+      "link": "https://commons.wikimedia.org/wiki/File:DUBA2131-5.jpg"
+    }
+  ],
+  "malaysia": [
+    {
+      "src": "/tours/malaysia-1.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/malaysia-2.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/malaysia-3.jpg",
+      "credit": "Takeshi Aida from Hong Kong, Hong Kong \xB7 CC BY-SA 2.0 \xB7 Wikimedia Commons",
+      "link": "https://commons.wikimedia.org/wiki/File:KLCC_Park_Petronas_Twin_Towers_(53331134437).jpg"
+    }
+  ],
+  "egypt": [
+    {
+      "src": "/tours/egypt-1.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/egypt-2.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/egypt-3.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    }
+  ],
+  "paris": [
+    {
+      "src": "/tours/paris-1.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    }
+  ]
+};
+
+// src/tours-sample.js
+var p = (id) => PHOTOS[id] || [];
+var INCLUDED = ["\u062A\u0630\u0627\u0643\u0631 \u0627\u0644\u0637\u064A\u0631\u0627\u0646 \u0630\u0647\u0627\u0628 \u0648\u0639\u0648\u062F\u0629", "\u0627\u0644\u0641\u0646\u062F\u0642 \u0645\u0639 \u0627\u0644\u0625\u0641\u0637\u0627\u0631", "\u0627\u0644\u062A\u0646\u0642\u0644\u0627\u062A \u0628\u0628\u0627\u0635 \u0633\u064A\u0627\u062D\u064A \u0645\u0643\u064A\u0651\u0641", "\u0645\u0631\u0634\u062F \u0633\u064A\u0627\u062D\u064A \u064A\u062A\u062D\u062F\u062B \u0627\u0644\u0639\u0631\u0628\u064A\u0629", "\u0627\u0644\u0627\u0633\u062A\u0642\u0628\u0627\u0644 \u0648\u0627\u0644\u062A\u0648\u062F\u064A\u0639 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631"];
+var INCLUDED_EN = ["Return flights", "Hotel with breakfast", "Air-conditioned tour bus", "Arabic-speaking guide", "Airport pick-up and drop-off"];
+var EXCLUDED = ["\u0648\u062C\u0628\u0627\u062A \u0627\u0644\u063A\u062F\u0627\u0621 \u0648\u0627\u0644\u0639\u0634\u0627\u0621", "\u062A\u0630\u0627\u0643\u0631 \u062F\u062E\u0648\u0644 \u0627\u0644\u0623\u0645\u0627\u0643\u0646 \u0627\u0644\u0627\u062E\u062A\u064A\u0627\u0631\u064A\u0629", "\u0627\u0644\u0645\u0635\u0627\u0631\u064A\u0641 \u0627\u0644\u0634\u062E\u0635\u064A\u0629"];
+var EXCLUDED_EN = ["Lunches and dinners", "Tickets to optional sights", "Personal expenses"];
+var common = { includes: INCLUDED, includes_en: INCLUDED_EN, excludes: EXCLUDED, excludes_en: EXCLUDED_EN, min: 1 };
+var SAMPLE_TOURS = [
+  {
+    id: "istanbul-bursa",
+    kind: "group",
+    weeks: [0, 2, 4],
+    seats: 40,
+    ...common,
+    title: "\u0643\u0631\u0648\u0628 \u0625\u0633\u0637\u0646\u0628\u0648\u0644 \u0648\u0628\u0648\u0631\u0635\u0629",
+    title_en: "Istanbul & Bursa group",
+    place: "\u062A\u0631\u0643\u064A\u0627",
+    place_en: "Turkey",
+    flag: "\u{1F1F9}\u{1F1F7}",
+    from: "\u0628\u063A\u062F\u0627\u062F",
+    from_en: "Baghdad",
+    days: 7,
+    nights: 6,
+    price: 985e3,
+    child: 79e4,
+    single: 24e4,
+    hotel: "\u0641\u0646\u062F\u0642 4 \u0646\u062C\u0648\u0645 \u0641\u064A \u0645\u0646\u0637\u0642\u0629 \u062A\u0642\u0633\u064A\u0645",
+    hotel_en: "4-star hotel in Taksim",
+    summary: "\u0623\u0633\u0628\u0648\u0639 \u0628\u064A\u0646 \u062C\u0648\u0627\u0645\u0639 \u0627\u0644\u0633\u0644\u0637\u0627\u0646 \u0623\u062D\u0645\u062F \u0648\u0645\u0636\u064A\u0642 \u0627\u0644\u0628\u0648\u0633\u0641\u0648\u0631 \u0648\u062C\u0628\u0644 \u0623\u0648\u0644\u0648\u062F\u0627\u063A\u060C \u0645\u0639 \u0648\u0642\u062A \u062D\u0631 \u0644\u0644\u062A\u0633\u0648\u0642.",
+    summary_en: "A week of Sultanahmet, the Bosphorus and Mount Uludag, with free time to shop.",
+    itinerary: ["\u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0625\u0633\u0637\u0646\u0628\u0648\u0644 | \u0627\u0644\u0627\u0633\u062A\u0642\u0628\u0627\u0644 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631 \u0648\u0627\u0644\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0627\u0644\u0641\u0646\u062F\u0642", "\u0627\u0644\u0633\u0644\u0637\u0627\u0646 \u0623\u062D\u0645\u062F | \u0622\u064A\u0627 \u0635\u0648\u0641\u064A\u0627 \u0648\u0627\u0644\u062C\u0627\u0645\u0639 \u0627\u0644\u0623\u0632\u0631\u0642 \u0648\u0627\u0644\u0633\u0648\u0642 \u0627\u0644\u0645\u0633\u0642\u0648\u0641", "\u062C\u0648\u0644\u0629 \u0627\u0644\u0628\u0648\u0633\u0641\u0648\u0631 | \u0631\u062D\u0644\u0629 \u0628\u0627\u0644\u0628\u0627\u062E\u0631\u0629 \u0628\u064A\u0646 \u0622\u0633\u064A\u0627 \u0648\u0623\u0648\u0631\u0648\u0628\u0627 \u0648\u0628\u0631\u062C \u063A\u0644\u0627\u0637\u0629", "\u0628\u0648\u0631\u0635\u0629 | \u064A\u0648\u0645 \u0643\u0627\u0645\u0644 \u0641\u064A \u0627\u0644\u062C\u0627\u0645\u0639 \u0627\u0644\u0643\u0628\u064A\u0631 \u0648\u062A\u0644\u0641\u0631\u064A\u0643 \u062C\u0628\u0644 \u0623\u0648\u0644\u0648\u062F\u0627\u063A", "\u062C\u0632\u064A\u0631\u0629 \u0627\u0644\u0623\u0645\u064A\u0631\u0627\u062A | \u0631\u062D\u0644\u0629 \u0628\u062D\u0631\u064A\u0629 \u0648\u062C\u0648\u0644\u0629 \u0641\u064A \u0628\u064A\u0648\u0643\u0627\u062F\u0627", "\u064A\u0648\u0645 \u062D\u0631 | \u0644\u0644\u062A\u0633\u0648\u0642 \u0641\u064A \u0634\u0627\u0631\u0639 \u0627\u0644\u0627\u0633\u062A\u0642\u0644\u0627\u0644 \u0648\u0627\u0644\u0645\u0648\u0644\u0627\u062A", "\u0627\u0644\u0639\u0648\u062F\u0629 | \u0627\u0644\u062A\u0648\u062F\u064A\u0639 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631 \u0648\u0627\u0644\u0639\u0648\u062F\u0629 \u0625\u0644\u0649 \u0628\u063A\u062F\u0627\u062F"],
+    itinerary_en: ["Arrival in Istanbul | Airport pick-up and hotel check-in", "Sultanahmet | Hagia Sophia, the Blue Mosque and the Grand Bazaar", "Bosphorus | A cruise between Asia and Europe, and Galata Tower", "Bursa | A full day: the Grand Mosque and the Uludag cable car", "Princes' Islands | Boat trip and a walk around Buyukada", "Free day | Shopping on Istiklal Street and in the malls", "Return | Airport drop-off and the flight home"],
+    photos: p("istanbul-bursa")
+  },
+  {
+    id: "cappadocia",
+    kind: "group",
+    weeks: [1, 5],
+    seats: 30,
+    ...common,
+    title: "\u0643\u0631\u0648\u0628 \u0643\u0628\u0627\u062F\u0648\u0643\u064A\u0627 \u0648\u0625\u0633\u0637\u0646\u0628\u0648\u0644",
+    title_en: "Cappadocia & Istanbul group",
+    place: "\u062A\u0631\u0643\u064A\u0627",
+    place_en: "Turkey",
+    flag: "\u{1F1F9}\u{1F1F7}",
+    from: "\u0628\u063A\u062F\u0627\u062F",
+    from_en: "Baghdad",
+    days: 8,
+    nights: 7,
+    price: 115e4,
+    child: 92e4,
+    single: 28e4,
+    hotel: "\u0641\u0646\u062F\u0642 \u0643\u0647\u0641\u064A \u0641\u064A \u0643\u0628\u0627\u062F\u0648\u0643\u064A\u0627 \u0648\u0641\u0646\u062F\u0642 4 \u0646\u062C\u0648\u0645 \u0641\u064A \u0625\u0633\u0637\u0646\u0628\u0648\u0644",
+    hotel_en: "Cave hotel in Cappadocia and a 4-star hotel in Istanbul",
+    summary: "\u0634\u0631\u0648\u0642 \u0627\u0644\u0634\u0645\u0633 \u0628\u064A\u0646 \u0627\u0644\u0645\u0646\u0627\u0637\u064A\u062F \u0648\u0627\u0644\u0648\u062F\u064A\u0627\u0646 \u0627\u0644\u0635\u062E\u0631\u064A\u0629\u060C \u062B\u0645 \u0623\u064A\u0627\u0645 \u0641\u064A \u0625\u0633\u0637\u0646\u0628\u0648\u0644.",
+    summary_en: "Sunrise among the balloons and rock valleys, then days in Istanbul.",
+    excludes: ["\u0631\u0643\u0648\u0628 \u0627\u0644\u0645\u0646\u0637\u0627\u062F (\u0627\u062E\u062A\u064A\u0627\u0631\u064A \u0648\u062D\u0633\u0628 \u0627\u0644\u0637\u0642\u0633)", ...EXCLUDED],
+    excludes_en: ["Balloon ride (optional, weather permitting)", ...EXCLUDED_EN],
+    itinerary: ["\u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0625\u0633\u0637\u0646\u0628\u0648\u0644 | \u0627\u0644\u0627\u0633\u062A\u0642\u0628\u0627\u0644 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631 \u0648\u0627\u0644\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0627\u0644\u0641\u0646\u062F\u0642", "\u0627\u0644\u0633\u0644\u0637\u0627\u0646 \u0623\u062D\u0645\u062F | \u0622\u064A\u0627 \u0635\u0648\u0641\u064A\u0627 \u0648\u0627\u0644\u062C\u0627\u0645\u0639 \u0627\u0644\u0623\u0632\u0631\u0642 \u0648\u0627\u0644\u0633\u0648\u0642 \u0627\u0644\u0645\u0633\u0642\u0648\u0641", "\u0625\u0644\u0649 \u0643\u0628\u0627\u062F\u0648\u0643\u064A\u0627 | \u0631\u062D\u0644\u0629 \u062F\u0627\u062E\u0644\u064A\u0629 \u0648\u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0627\u0644\u0641\u0646\u062F\u0642 \u0627\u0644\u0643\u0647\u0641\u064A", "\u0648\u062F\u064A\u0627\u0646 \u0643\u0628\u0627\u062F\u0648\u0643\u064A\u0627 | \u0645\u0634\u0627\u0647\u062F\u0629 \u0627\u0644\u0645\u0646\u0627\u0637\u064A\u062F \u0639\u0646\u062F \u0627\u0644\u0634\u0631\u0648\u0642 \u0648\u0645\u062A\u062D\u0641 \u063A\u0648\u0631\u064A\u0645\u0647 \u0627\u0644\u0645\u0641\u062A\u0648\u062D", "\u0627\u0644\u0645\u062F\u0646 \u062A\u062D\u062A \u0627\u0644\u0623\u0631\u0636 | \u062F\u064A\u0631\u0646\u0643\u0648\u064A\u0648 \u0648\u0648\u0627\u062F\u064A \u0625\u0647\u0644\u0627\u0631\u0627", "\u0627\u0644\u0639\u0648\u062F\u0629 \u0625\u0644\u0649 \u0625\u0633\u0637\u0646\u0628\u0648\u0644 | \u0631\u062D\u0644\u0629 \u062F\u0627\u062E\u0644\u064A\u0629 \u0648\u062C\u0648\u0644\u0629 \u0641\u064A \u0627\u0644\u0628\u0648\u0633\u0641\u0648\u0631", "\u064A\u0648\u0645 \u062D\u0631 | \u0644\u0644\u062A\u0633\u0648\u0642 \u0648\u0627\u0644\u0627\u0633\u062A\u0631\u0627\u062D\u0629", "\u0627\u0644\u0639\u0648\u062F\u0629 | \u0627\u0644\u062A\u0648\u062F\u064A\u0639 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631"],
+    itinerary_en: ["Arrival in Istanbul | Airport pick-up and hotel check-in", "Sultanahmet | Hagia Sophia, the Blue Mosque and the Grand Bazaar", "To Cappadocia | Domestic flight and cave hotel check-in", "Cappadocia valleys | Balloons at sunrise and the Goreme open-air museum", "Underground cities | Derinkuyu and the Ihlara valley", "Back to Istanbul | Domestic flight and a Bosphorus cruise", "Free day | Shopping and rest", "Return | Airport drop-off"],
+    photos: p("cappadocia")
+  },
+  {
+    id: "georgia",
+    kind: "group",
+    weeks: [0, 3],
+    seats: 25,
+    ...common,
+    title: "\u0643\u0631\u0648\u0628 \u062C\u0648\u0631\u062C\u064A\u0627: \u062A\u0628\u0644\u064A\u0633\u064A \u0648\u0643\u0627\u0632\u0628\u064A\u062C\u064A",
+    title_en: "Georgia group: Tbilisi & Kazbegi",
+    place: "\u062C\u0648\u0631\u062C\u064A\u0627",
+    place_en: "Georgia",
+    flag: "\u{1F1EC}\u{1F1EA}",
+    from: "\u0623\u0631\u0628\u064A\u0644",
+    from_en: "Erbil",
+    days: 6,
+    nights: 5,
+    price: 109e4,
+    child: 87e4,
+    single: 23e4,
+    hotel: "\u0641\u0646\u062F\u0642 4 \u0646\u062C\u0648\u0645 \u0648\u0633\u0637 \u062A\u0628\u0644\u064A\u0633\u064A",
+    hotel_en: "4-star hotel in central Tbilisi",
+    summary: "\u0627\u0644\u0645\u062F\u064A\u0646\u0629 \u0627\u0644\u0642\u062F\u064A\u0645\u0629 \u0648\u062D\u0645\u0651\u0627\u0645\u0627\u062A\u0647\u0627\u060C \u0648\u0637\u0631\u064A\u0642 \u0627\u0644\u0642\u0648\u0642\u0627\u0632 \u0625\u0644\u0649 \u062C\u0628\u0644 \u0643\u0627\u0632\u0628\u064A\u0643.",
+    summary_en: "The old town and its baths, and the Caucasus road up to Mount Kazbek.",
+    itinerary: ["\u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u062A\u0628\u0644\u064A\u0633\u064A | \u0627\u0644\u0627\u0633\u062A\u0642\u0628\u0627\u0644 \u0648\u0627\u0644\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0627\u0644\u0641\u0646\u062F\u0642", "\u062A\u0628\u0644\u064A\u0633\u064A \u0627\u0644\u0642\u062F\u064A\u0645\u0629 | \u0642\u0644\u0639\u0629 \u0646\u0627\u0631\u064A\u0643\u0627\u0644\u0627 \u0648\u062C\u0633\u0631 \u0627\u0644\u0633\u0644\u0627\u0645 \u0648\u0627\u0644\u062A\u0644\u0641\u0631\u064A\u0643", "\u0643\u0627\u0632\u0628\u064A\u062C\u064A | \u0642\u0644\u0639\u0629 \u0623\u0646\u0627\u0646\u0648\u0631\u064A \u0648\u0643\u0646\u064A\u0633\u0629 \u062C\u064A\u0631\u062C\u064A\u062A\u064A \u062A\u062D\u062A \u062C\u0628\u0644 \u0643\u0627\u0632\u0628\u064A\u0643", "\u0645\u062A\u0633\u062E\u064A\u062A\u0627 | \u0627\u0644\u0639\u0627\u0635\u0645\u0629 \u0627\u0644\u0642\u062F\u064A\u0645\u0629 \u0648\u062F\u064A\u0631 \u062C\u0641\u0627\u0631\u064A", "\u064A\u0648\u0645 \u062D\u0631 | \u0644\u0644\u062A\u0633\u0648\u0642 \u0623\u0648 \u062C\u0648\u0644\u0629 \u0627\u062E\u062A\u064A\u0627\u0631\u064A\u0629", "\u0627\u0644\u0639\u0648\u062F\u0629 | \u0627\u0644\u062A\u0648\u062F\u064A\u0639 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631"],
+    itinerary_en: ["Arrival in Tbilisi | Pick-up and hotel check-in", "Old Tbilisi | Narikala fortress, the Bridge of Peace and the cable car", "Kazbegi | Ananuri fortress and Gergeti church below Mount Kazbek", "Mtskheta | The old capital and Jvari monastery", "Free day | Shopping or an optional tour", "Return | Airport drop-off"],
+    photos: p("georgia")
+  },
+  {
+    id: "baku",
+    kind: "group",
+    weeks: [2, 6],
+    seats: 30,
+    ...common,
+    title: "\u0643\u0631\u0648\u0628 \u0623\u0630\u0631\u0628\u064A\u062C\u0627\u0646: \u0628\u0627\u0643\u0648 \u0648\u0642\u0628\u0627\u0644\u0627",
+    title_en: "Azerbaijan group: Baku & Gabala",
+    place: "\u0623\u0630\u0631\u0628\u064A\u062C\u0627\u0646",
+    place_en: "Azerbaijan",
+    flag: "\u{1F1E6}\u{1F1FF}",
+    from: "\u0628\u063A\u062F\u0627\u062F",
+    from_en: "Baghdad",
+    days: 6,
+    nights: 5,
+    price: 105e4,
+    child: 84e4,
+    single: 22e4,
+    hotel: "\u0641\u0646\u062F\u0642 4 \u0646\u062C\u0648\u0645 \u0642\u0631\u0628 \u0627\u0644\u0628\u0648\u0644\u064A\u0641\u0627\u0631\u062F",
+    hotel_en: "4-star hotel near the Boulevard",
+    summary: "\u0623\u0628\u0631\u0627\u062C \u0627\u0644\u0644\u0647\u0628 \u0648\u0627\u0644\u0645\u062F\u064A\u0646\u0629 \u0627\u0644\u0642\u062F\u064A\u0645\u0629 \u0639\u0644\u0649 \u0628\u062D\u0631 \u0642\u0632\u0648\u064A\u0646\u060C \u0648\u064A\u0648\u0645 \u0628\u064A\u0646 \u062C\u0628\u0627\u0644 \u0642\u0628\u0627\u0644\u0627.",
+    summary_en: "The Flame Towers and old city on the Caspian, and a day in the Gabala mountains.",
+    itinerary: ["\u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0628\u0627\u0643\u0648 | \u0627\u0644\u0627\u0633\u062A\u0642\u0628\u0627\u0644 \u0648\u0627\u0644\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0627\u0644\u0641\u0646\u062F\u0642", "\u0628\u0627\u0643\u0648 | \u0627\u0644\u0645\u062F\u064A\u0646\u0629 \u0627\u0644\u0642\u062F\u064A\u0645\u0629 \u0648\u0628\u0631\u062C \u0627\u0644\u0639\u0630\u0631\u0627\u0621 \u0648\u0623\u0628\u0631\u0627\u062C \u0627\u0644\u0644\u0647\u0628", "\u0642\u0628\u0627\u0644\u0627 | \u0628\u062D\u064A\u0631\u0629 \u0646\u0648\u0647\u0648\u0631 \u0648\u0627\u0644\u062A\u0644\u0641\u0631\u064A\u0643", "\u0642\u0648\u0628\u0633\u062A\u0627\u0646 | \u0627\u0644\u0646\u0642\u0648\u0634 \u0627\u0644\u0635\u062E\u0631\u064A\u0629 \u0648\u0627\u0644\u062C\u0628\u0644 \u0627\u0644\u0645\u0634\u062A\u0639\u0644", "\u064A\u0648\u0645 \u062D\u0631 | \u0627\u0644\u0628\u0648\u0644\u064A\u0641\u0627\u0631\u062F \u0648\u0645\u0631\u0643\u0632 \u062D\u064A\u062F\u0631 \u0639\u0644\u064A\u064A\u0641", "\u0627\u0644\u0639\u0648\u062F\u0629 | \u0627\u0644\u062A\u0648\u062F\u064A\u0639 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631"],
+    itinerary_en: ["Arrival in Baku | Pick-up and hotel check-in", "Baku | The old city, Maiden Tower and the Flame Towers", "Gabala | Lake Nohur and the cable car", "Gobustan | Rock carvings and the burning mountain", "Free day | The Boulevard and the Heydar Aliyev Center", "Return | Airport drop-off"],
+    photos: p("baku")
+  },
+  {
+    id: "dubai",
+    kind: "trip",
+    ...common,
+    min: 2,
+    title: "\u0631\u062D\u0644\u0629 \u062F\u0628\u064A \u0627\u0644\u0633\u064A\u0627\u062D\u064A\u0629",
+    title_en: "Dubai getaway",
+    place: "\u0627\u0644\u0625\u0645\u0627\u0631\u0627\u062A",
+    place_en: "UAE",
+    flag: "\u{1F1E6}\u{1F1EA}",
+    from: "\u0628\u063A\u062F\u0627\u062F",
+    from_en: "Baghdad",
+    days: 5,
+    nights: 4,
+    price: 125e4,
+    child: 98e4,
+    single: 35e4,
+    hotel: "\u0641\u0646\u062F\u0642 4 \u0646\u062C\u0648\u0645 \u0641\u064A \u062F\u0628\u064A",
+    hotel_en: "4-star hotel in Dubai",
+    summary: "\u0628\u0631\u062C \u062E\u0644\u064A\u0641\u0629 \u0648\u0633\u0641\u0627\u0631\u064A \u0627\u0644\u0635\u062D\u0631\u0627\u0621 \u0648\u0645\u0627\u0631\u064A\u0646\u0627 \u062F\u0628\u064A\u060C \u0628\u0627\u0644\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u0630\u064A \u064A\u0646\u0627\u0633\u0628\u0643.",
+    summary_en: "Burj Khalifa, a desert safari and Dubai Marina, on the dates you choose.",
+    includes: ["\u062A\u0630\u0627\u0643\u0631 \u0627\u0644\u0637\u064A\u0631\u0627\u0646 \u0630\u0647\u0627\u0628 \u0648\u0639\u0648\u062F\u0629", "\u0627\u0644\u0641\u0646\u062F\u0642 \u0645\u0639 \u0627\u0644\u0625\u0641\u0637\u0627\u0631", "\u0633\u0641\u0627\u0631\u064A \u0627\u0644\u0635\u062D\u0631\u0627\u0621 \u0645\u0639 \u0627\u0644\u0639\u0634\u0627\u0621", "\u0633\u064A\u0627\u0631\u0629 \u062E\u0627\u0635\u0629 \u0644\u0644\u062C\u0648\u0644\u0627\u062A", "\u0627\u0644\u0627\u0633\u062A\u0642\u0628\u0627\u0644 \u0648\u0627\u0644\u062A\u0648\u062F\u064A\u0639 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631"],
+    includes_en: ["Return flights", "Hotel with breakfast", "Desert safari with dinner", "Private car for the tours", "Airport pick-up and drop-off"],
+    itinerary: ["\u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u062F\u0628\u064A | \u0627\u0644\u0627\u0633\u062A\u0642\u0628\u0627\u0644 \u0648\u0627\u0644\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0627\u0644\u0641\u0646\u062F\u0642", "\u0648\u0633\u0637 \u062F\u0628\u064A | \u0628\u0631\u062C \u062E\u0644\u064A\u0641\u0629 \u0648\u062F\u0628\u064A \u0645\u0648\u0644 \u0648\u0627\u0644\u0646\u0627\u0641\u0648\u0631\u0629", "\u0633\u0641\u0627\u0631\u064A \u0627\u0644\u0635\u062D\u0631\u0627\u0621 | \u0627\u0644\u0643\u062B\u0628\u0627\u0646 \u0648\u0627\u0644\u0645\u062E\u064A\u0645 \u0648\u0627\u0644\u0639\u0634\u0627\u0621", "\u0627\u0644\u0645\u0627\u0631\u064A\u0646\u0627 \u0648\u0627\u0644\u0646\u062E\u0644\u0629 | \u062C\u0648\u0644\u0629 \u0628\u062D\u0631\u064A\u0629 \u0648\u0634\u0627\u0637\u0626 \u062C\u064A \u0628\u064A \u0622\u0631", "\u0627\u0644\u0639\u0648\u062F\u0629 | \u0627\u0644\u062A\u0648\u062F\u064A\u0639 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631"],
+    itinerary_en: ["Arrival in Dubai | Pick-up and hotel check-in", "Downtown | Burj Khalifa, Dubai Mall and the fountain", "Desert safari | Dunes, camp and dinner", "Marina & the Palm | A boat tour and JBR beach", "Return | Airport drop-off"],
+    photos: p("dubai")
+  },
+  {
+    id: "malaysia",
+    kind: "trip",
+    ...common,
+    min: 2,
+    title: "\u0631\u062D\u0644\u0629 \u0645\u0627\u0644\u064A\u0632\u064A\u0627: \u0643\u0648\u0627\u0644\u0627\u0644\u0645\u0628\u0648\u0631 \u0648\u0644\u0646\u0643\u0627\u0648\u064A",
+    title_en: "Malaysia: Kuala Lumpur & Langkawi",
+    place: "\u0645\u0627\u0644\u064A\u0632\u064A\u0627",
+    place_en: "Malaysia",
+    flag: "\u{1F1F2}\u{1F1FE}",
+    from: "\u0628\u063A\u062F\u0627\u062F",
+    from_en: "Baghdad",
+    days: 9,
+    nights: 8,
+    price: 215e4,
+    child: 169e4,
+    single: 48e4,
+    hotel: "\u0641\u0646\u0627\u062F\u0642 4 \u0646\u062C\u0648\u0645 \u0641\u064A \u0643\u0648\u0627\u0644\u0627\u0644\u0645\u0628\u0648\u0631 \u0648\u0644\u0646\u0643\u0627\u0648\u064A",
+    hotel_en: "4-star hotels in Kuala Lumpur and Langkawi",
+    summary: "\u0645\u0646\u0627\u0633\u0628\u0629 \u0644\u0644\u0639\u0648\u0627\u0626\u0644 \u0648\u0627\u0644\u0639\u0631\u0633\u0627\u0646: \u0623\u0628\u0631\u0627\u062C \u0628\u062A\u0631\u0648\u0646\u0627\u0633 \u0648\u0627\u0644\u0645\u0631\u062A\u0641\u0639\u0627\u062A \u0648\u0634\u0648\u0627\u0637\u0626 \u0644\u0646\u0643\u0627\u0648\u064A.",
+    summary_en: "For families and newlyweds: the Petronas Towers, the highlands and Langkawi beaches.",
+    includes: ["\u062A\u0630\u0627\u0643\u0631 \u0627\u0644\u0637\u064A\u0631\u0627\u0646 \u0627\u0644\u062F\u0648\u0644\u064A\u0629 \u0648\u0627\u0644\u062F\u0627\u062E\u0644\u064A\u0629", "\u0627\u0644\u0641\u0646\u0627\u062F\u0642 \u0645\u0639 \u0627\u0644\u0625\u0641\u0637\u0627\u0631", "\u0633\u064A\u0627\u0631\u0629 \u062E\u0627\u0635\u0629 \u0645\u0639 \u0633\u0627\u0626\u0642", "\u0627\u0644\u0627\u0633\u062A\u0642\u0628\u0627\u0644 \u0648\u0627\u0644\u062A\u0648\u062F\u064A\u0639 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631"],
+    includes_en: ["International and domestic flights", "Hotels with breakfast", "Private car with driver", "Airport pick-up and drop-off"],
+    itinerary: ["\u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0643\u0648\u0627\u0644\u0627\u0644\u0645\u0628\u0648\u0631 | \u0627\u0644\u0627\u0633\u062A\u0642\u0628\u0627\u0644 \u0648\u0627\u0644\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0627\u0644\u0641\u0646\u062F\u0642", "\u0643\u0648\u0627\u0644\u0627\u0644\u0645\u0628\u0648\u0631 | \u0623\u0628\u0631\u0627\u062C \u0628\u062A\u0631\u0648\u0646\u0627\u0633 \u0648\u0628\u0631\u062C \u0627\u0644\u0645\u0646\u0627\u0631\u0629", "\u0645\u0631\u062A\u0641\u0639\u0627\u062A \u062C\u0646\u062A\u0646\u063A | \u0627\u0644\u062A\u0644\u0641\u0631\u064A\u0643 \u0648\u0643\u0647\u0648\u0641 \u0628\u0627\u062A\u0648 \u0641\u064A \u0627\u0644\u0637\u0631\u064A\u0642", "\u0628\u0648\u062A\u0631\u0627\u062C\u0627\u064A\u0627 | \u0627\u0644\u0645\u0633\u062C\u062F \u0627\u0644\u0648\u0631\u062F\u064A \u0648\u0627\u0644\u0628\u062D\u064A\u0631\u0629", "\u0625\u0644\u0649 \u0644\u0646\u0643\u0627\u0648\u064A | \u0631\u062D\u0644\u0629 \u062F\u0627\u062E\u0644\u064A\u0629 \u0648\u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0627\u0644\u0641\u0646\u062F\u0642", "\u0644\u0646\u0643\u0627\u0648\u064A | \u0627\u0644\u062A\u0644\u0641\u0631\u064A\u0643 \u0648\u0627\u0644\u062C\u0633\u0631 \u0627\u0644\u0645\u0639\u0644\u0651\u0642", "\u062C\u0648\u0644\u0629 \u0627\u0644\u062C\u0632\u0631 | \u0642\u0627\u0631\u0628 \u0628\u064A\u0646 \u0627\u0644\u062C\u0632\u0631 \u0648\u0627\u0644\u0634\u0648\u0627\u0637\u0626", "\u064A\u0648\u0645 \u062D\u0631 | \u0644\u0644\u0628\u062D\u0631 \u0648\u0627\u0644\u062A\u0633\u0648\u0642", "\u0627\u0644\u0639\u0648\u062F\u0629 | \u0627\u0644\u062A\u0648\u062F\u064A\u0639 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631"],
+    itinerary_en: ["Arrival in Kuala Lumpur | Pick-up and hotel check-in", "Kuala Lumpur | The Petronas Towers and KL Tower", "Genting Highlands | The cable car, with Batu Caves on the way", "Putrajaya | The pink mosque and the lake", "To Langkawi | Domestic flight and hotel check-in", "Langkawi | The cable car and the Sky Bridge", "Island hopping | By boat between islands and beaches", "Free day | Beach and shopping", "Return | Airport drop-off"],
+    photos: p("malaysia")
+  },
+  {
+    id: "egypt",
+    kind: "trip",
+    ...common,
+    min: 2,
+    title: "\u0631\u062D\u0644\u0629 \u0645\u0635\u0631: \u0627\u0644\u0642\u0627\u0647\u0631\u0629 \u0648\u0634\u0631\u0645 \u0627\u0644\u0634\u064A\u062E",
+    title_en: "Egypt: Cairo & Sharm El Sheikh",
+    place: "\u0645\u0635\u0631",
+    place_en: "Egypt",
+    flag: "\u{1F1EA}\u{1F1EC}",
+    from: "\u0628\u063A\u062F\u0627\u062F",
+    from_en: "Baghdad",
+    days: 8,
+    nights: 7,
+    price: 129e4,
+    child: 101e4,
+    single: 31e4,
+    hotel: "\u0641\u0646\u062F\u0642 4 \u0646\u062C\u0648\u0645 \u0641\u064A \u0627\u0644\u0642\u0627\u0647\u0631\u0629 \u0648\u0645\u0646\u062A\u062C\u0639 \u0639\u0644\u0649 \u0627\u0644\u0628\u062D\u0631 \u0641\u064A \u0634\u0631\u0645",
+    hotel_en: "4-star hotel in Cairo and a beach resort in Sharm",
+    summary: "\u0627\u0644\u0623\u0647\u0631\u0627\u0645\u0627\u062A \u0648\u062E\u0627\u0646 \u0627\u0644\u062E\u0644\u064A\u0644\u064A \u0648\u0627\u0644\u0646\u064A\u0644\u060C \u062B\u0645 \u0623\u064A\u0627\u0645 \u0639\u0644\u0649 \u0627\u0644\u0628\u062D\u0631 \u0627\u0644\u0623\u062D\u0645\u0631.",
+    summary_en: "The pyramids, Khan el-Khalili and the Nile, then days on the Red Sea.",
+    itinerary: ["\u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0627\u0644\u0642\u0627\u0647\u0631\u0629 | \u0627\u0644\u0627\u0633\u062A\u0642\u0628\u0627\u0644 \u0648\u0627\u0644\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0627\u0644\u0641\u0646\u062F\u0642", "\u0627\u0644\u062C\u064A\u0632\u0629 | \u0627\u0644\u0623\u0647\u0631\u0627\u0645\u0627\u062A \u0648\u0623\u0628\u0648 \u0627\u0644\u0647\u0648\u0644 \u0648\u0627\u0644\u0645\u062A\u062D\u0641", "\u0627\u0644\u0642\u0627\u0647\u0631\u0629 \u0627\u0644\u0642\u062F\u064A\u0645\u0629 | \u0627\u0644\u062D\u0633\u064A\u0646 \u0648\u062E\u0627\u0646 \u0627\u0644\u062E\u0644\u064A\u0644\u064A \u0648\u0627\u0644\u0642\u0644\u0639\u0629", "\u0625\u0644\u0649 \u0634\u0631\u0645 \u0627\u0644\u0634\u064A\u062E | \u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0627\u0644\u0645\u0646\u062A\u062C\u0639", "\u0631\u0623\u0633 \u0645\u062D\u0645\u062F | \u0631\u062D\u0644\u0629 \u0628\u062D\u0631\u064A\u0629 \u0648\u063A\u0648\u0635 \u0633\u0637\u062D\u064A", "\u064A\u0648\u0645 \u062D\u0631 | \u0634\u0627\u0637\u0626 \u0627\u0644\u0645\u0646\u062A\u062C\u0639 \u0648\u062E\u0644\u064A\u062C \u0646\u0639\u0645\u0629", "\u0627\u0644\u0639\u0648\u062F\u0629 \u0625\u0644\u0649 \u0627\u0644\u0642\u0627\u0647\u0631\u0629 | \u0639\u0634\u0627\u0621 \u0639\u0644\u0649 \u0628\u0627\u062E\u0631\u0629 \u0641\u064A \u0627\u0644\u0646\u064A\u0644", "\u0627\u0644\u0639\u0648\u062F\u0629 | \u0627\u0644\u062A\u0648\u062F\u064A\u0639 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631"],
+    itinerary_en: ["Arrival in Cairo | Pick-up and hotel check-in", "Giza | The pyramids, the Sphinx and the museum", "Old Cairo | Al-Hussein, Khan el-Khalili and the Citadel", "To Sharm El Sheikh | Resort check-in", "Ras Mohammed | A boat trip and snorkelling", "Free day | The resort beach and Naama Bay", "Back to Cairo | Dinner on a Nile boat", "Return | Airport drop-off"],
+    photos: p("egypt")
+  },
+  {
+    id: "paris",
+    kind: "trip",
+    ...common,
+    min: 2,
+    title: "\u0631\u062D\u0644\u0629 \u0628\u0627\u0631\u064A\u0633",
+    title_en: "Paris getaway",
+    place: "\u0641\u0631\u0646\u0633\u0627",
+    place_en: "France",
+    flag: "\u{1F1EB}\u{1F1F7}",
+    from: "\u0628\u063A\u062F\u0627\u062F",
+    from_en: "Baghdad",
+    days: 6,
+    nights: 5,
+    price: 249e4,
+    child: 195e4,
+    single: 65e4,
+    hotel: "\u0641\u0646\u062F\u0642 3 \u0646\u062C\u0648\u0645 \u0642\u0631\u064A\u0628 \u0645\u0646 \u0627\u0644\u0645\u062A\u0631\u0648",
+    hotel_en: "3-star hotel near the metro",
+    summary: "\u0628\u0631\u062C \u0625\u064A\u0641\u0644 \u0648\u0627\u0644\u0644\u0648\u0641\u0631 \u0648\u0646\u0647\u0631 \u0627\u0644\u0633\u064A\u0646\u060C \u0628\u0627\u0644\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u0630\u064A \u064A\u0646\u0627\u0633\u0628\u0643.",
+    summary_en: "The Eiffel Tower, the Louvre and the Seine, on the dates you choose.",
+    excludes: ["\u0631\u0633\u0648\u0645 \u0641\u064A\u0632\u0627 \u0634\u0646\u063A\u0646", ...EXCLUDED],
+    excludes_en: ["Schengen visa fees", ...EXCLUDED_EN],
+    itinerary: ["\u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0628\u0627\u0631\u064A\u0633 | \u0627\u0644\u0627\u0633\u062A\u0642\u0628\u0627\u0644 \u0648\u0627\u0644\u062A\u0648\u062C\u0647 \u0625\u0644\u0649 \u0627\u0644\u0641\u0646\u062F\u0642", "\u0628\u0631\u062C \u0625\u064A\u0641\u0644 | \u0627\u0644\u0628\u0631\u062C \u0648\u0633\u0627\u062D\u0629 \u062A\u0631\u0648\u0643\u0627\u062F\u064A\u0631\u0648 \u0648\u062C\u0648\u0644\u0629 \u0641\u064A \u0646\u0647\u0631 \u0627\u0644\u0633\u064A\u0646", "\u0627\u0644\u0644\u0648\u0641\u0631 | \u0627\u0644\u0645\u062A\u062D\u0641 \u0648\u062D\u062F\u0627\u0626\u0642 \u0627\u0644\u062A\u0648\u064A\u0644\u0631\u064A \u0648\u0627\u0644\u0634\u0627\u0646\u0632\u0644\u064A\u0632\u064A\u0647", "\u0642\u0635\u0631 \u0641\u0631\u0633\u0627\u064A | \u0627\u0644\u0642\u0635\u0631 \u0648\u0627\u0644\u062D\u062F\u0627\u0626\u0642", "\u064A\u0648\u0645 \u062D\u0631 | \u0644\u0644\u062A\u0633\u0648\u0642 \u0623\u0648 \u062F\u064A\u0632\u0646\u064A \u0644\u0627\u0646\u062F", "\u0627\u0644\u0639\u0648\u062F\u0629 | \u0627\u0644\u062A\u0648\u062F\u064A\u0639 \u0641\u064A \u0627\u0644\u0645\u0637\u0627\u0631"],
+    itinerary_en: ["Arrival in Paris | Pick-up and hotel check-in", "Eiffel Tower | The tower, Trocadero and a Seine cruise", "The Louvre | The museum, the Tuileries and the Champs-Elysees", "Versailles | The palace and gardens", "Free day | Shopping or Disneyland", "Return | Airport drop-off"],
+    photos: p("paris")
+  }
+];
+
+// src/tours.js
+var MAX_PHOTO = 900 * 1024;
 var DAY = 864e5;
+var KINDS = ["group", "trip"];
+var localDay = (plus = 0) => new Date(Date.now() + 3 * 36e5 + plus * DAY).toISOString().slice(0, 10);
+var seeded = false;
+async function seed(db) {
+  if (seeded) return;
+  const done = await db.prepare("SELECT v FROM settings WHERE k = 'tours_seeded'").first();
+  if (!done) {
+    let first = 20;
+    while ((/* @__PURE__ */ new Date(`${localDay(first)}T00:00:00Z`)).getUTCDay() !== 4) first++;
+    const t = now();
+    await db.batch([
+      ...SAMPLE_TOURS.map(({ id, weeks = [], seats = 0, ...x }, i) => db.prepare(
+        "INSERT OR IGNORE INTO tours (id, data, active, sort, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?)"
+      ).bind(id, JSON.stringify({
+        ...x,
+        sample: true,
+        departures: weeks.map((w) => ({ date: localDay(first + w * 7), seats }))
+      }), i, t, t)),
+      db.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES ('tours_seeded', ?)").bind(JSON.stringify(t))
+    ]);
+  }
+  seeded = true;
+}
+async function bookedSeats(db) {
+  const { results } = await db.prepare(
+    `SELECT json_extract(extra, '$.tour.id') AS id, json_extract(extra, '$.tour.date') AS date,
+       SUM(MAX(0, CAST(json_extract(extra, '$.tour.adults') AS INTEGER)) + MAX(0, CAST(json_extract(extra, '$.tour.children') AS INTEGER))) AS n
+     FROM bookings WHERE type = 'tour' AND status != 'canceled' GROUP BY 1, 2`
+  ).all();
+  return new Map(results.map((r) => [`${r.id}|${r.date}`, r.n || 0]));
+}
+var tourOut = (row, booked) => {
+  const d = JSON.parse(row.data);
+  return {
+    ...d,
+    id: row.id,
+    active: !!row.active,
+    sort: row.sort,
+    departures: d.departures.map((x) => {
+      const n = booked.get(`${row.id}|${x.date}`) || 0;
+      return { ...x, booked: n, left: Math.max(0, x.seats - n) };
+    })
+  };
+};
+var photoResponse = (row) => new Response(new Uint8Array(row.data), {
+  headers: {
+    "Content-Type": row.mime,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "Access-Control-Allow-Origin": "*"
+  }
+});
+function cleanBookedTour(x) {
+  const id = str(x?.id, 40), date = str(x?.date, 10);
+  const adults = int(x?.adults, 1, 20), children = int(x?.children, 0, 20), singles = int(x?.singles, 0, 20);
+  if (!/^[a-z0-9-]{3,40}$/.test(id) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  return adults === null || children === null || singles === null ? null : { id, date, adults, children, singles };
+}
+async function publicTours(db, path) {
+  const pm = path.match(/^\/tours\/photo\/([a-f0-9]{24})$/);
+  if (pm) {
+    const row = await db.prepare("SELECT mime, data FROM tour_photos WHERE id = ?").bind(pm[1]).first();
+    return row ? photoResponse(row) : fail(404, "not found");
+  }
+  if (path !== "/tours") return null;
+  await seed(db);
+  const [{ results }, booked] = await Promise.all([
+    db.prepare("SELECT * FROM tours WHERE active = 1 ORDER BY sort, created_at").all(),
+    bookedSeats(db)
+  ]);
+  const from = localDay(1);
+  return json({
+    tours: results.map((r) => {
+      const { active, sort, sample, ...x } = tourOut(r, booked);
+      return {
+        ...x,
+        departures: x.departures.filter((d) => d.date >= from).map(({ date, seats, left }) => ({ date, seats, left }))
+      };
+    })
+  });
+}
+var list = (v, n, max) => Array.isArray(v) ? v.map((x) => str(x, max)).filter(Boolean).slice(0, n) : [];
+var int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max ? v : null;
+var PHOTO = /^\/(api\/tours\/photo\/[a-f0-9]{24}|tours\/[a-z0-9-]+\.jpg)$/;
+function clean(b) {
+  const days = int(b.days, 1, 60), price = int(b.price, 1e3, 1e8);
+  const t = {
+    kind: KINDS.includes(b.kind) ? b.kind : "group",
+    title: str(b.title, 120),
+    title_en: str(b.title_en, 120),
+    place: str(b.place, 80),
+    place_en: str(b.place_en, 80),
+    flag: str(b.flag, 8),
+    from: str(b.from, 60),
+    from_en: str(b.from_en, 60),
+    summary: str(b.summary, 600),
+    summary_en: str(b.summary_en, 600),
+    hotel: str(b.hotel, 120),
+    hotel_en: str(b.hotel_en, 120),
+    days,
+    nights: int(b.nights, 0, 60) ?? Math.max(0, (days || 1) - 1),
+    price,
+    child: int(b.child, 0, 1e8) ?? price,
+    single: int(b.single, 0, 1e8) ?? 0,
+    min: int(b.min, 1, 20) ?? 1,
+    includes: list(b.includes, 20, 160),
+    includes_en: list(b.includes_en, 20, 160),
+    excludes: list(b.excludes, 20, 160),
+    excludes_en: list(b.excludes_en, 20, 160),
+    itinerary: list(b.itinerary, 60, 400),
+    itinerary_en: list(b.itinerary_en, 60, 400),
+    photos: (Array.isArray(b.photos) ? b.photos : []).slice(0, 12).map((p2) => ({ src: str(p2?.src, 80), credit: str(p2?.credit, 160), link: /^https:\/\//.test(p2?.link || "") ? str(p2.link, 300) : "" })).filter((p2) => PHOTO.test(p2.src)),
+    departures: []
+  };
+  if (!t.title) return { error: "tour title is required" };
+  if (!days) return { error: "tour days are required" };
+  if (!price) return { error: "tour price is required" };
+  if (t.kind === "group") {
+    const seen = /* @__PURE__ */ new Set();
+    for (const d of (Array.isArray(b.departures) ? b.departures : []).slice(0, 60)) {
+      const seats = int(d?.seats, 1, 500);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d?.date || "") || Number.isNaN(Date.parse(d.date)) || !seats) {
+        return { error: "invalid departure" };
+      }
+      if (!seen.has(d.date)) t.departures.push({ date: d.date, seats });
+      seen.add(d.date);
+    }
+    t.departures.sort((a, c) => a.date.localeCompare(c.date));
+  }
+  return { tour: t };
+}
+var uploaded = (tour) => tour.photos.map((p2) => p2.src.match(/^\/api\/tours\/photo\/([a-f0-9]{24})$/)?.[1]).filter(Boolean);
+function imageType(b) {
+  if (b[0] === 255 && b[1] === 216 && b[2] === 255) return "image/jpeg";
+  if (b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) return "image/png";
+  return "";
+}
+async function adminTours(request, db, path, body, me, log2) {
+  const method = request.method;
+  await seed(db);
+  if (path === "/tours" && method === "GET") {
+    const [{ results }, booked] = await Promise.all([
+      db.prepare("SELECT * FROM tours ORDER BY sort, created_at").all(),
+      bookedSeats(db)
+    ]);
+    return json({ tours: results.map((r) => tourOut(r, booked)) });
+  }
+  if (me.role !== "owner") return fail(403, "owners only");
+  if (path === "/tours/photo" && method === "PUT") {
+    const buf = new Uint8Array(await request.arrayBuffer());
+    if (!buf.length || buf.length > MAX_PHOTO) return fail(413, "photo is too large");
+    const mime = imageType(buf);
+    if (!mime) return fail(400, "not a photo");
+    const id = randomHex(12);
+    await db.prepare("INSERT INTO tour_photos (id, mime, data, created_at) VALUES (?, ?, ?, ?)").bind(id, mime, buf, now()).run();
+    return json({ src: `/api/tours/photo/${id}` });
+  }
+  const m = path.match(/^\/tours(?:\/([a-z0-9-]{3,40}))?$/);
+  if (!m) return null;
+  const old = m[1] ? await db.prepare("SELECT * FROM tours WHERE id = ?").bind(m[1]).first() : null;
+  if (m[1] && !old) return fail(404, "not found");
+  const dropPhotos = async (ids) => {
+    if (ids.length) await db.batch(ids.map((id) => db.prepare("DELETE FROM tour_photos WHERE id = ?").bind(id)));
+  };
+  if (old && method === "PATCH") {
+    const active = body.active === true ? 1 : 0;
+    await db.prepare("UPDATE tours SET active = ?, updated_at = ? WHERE id = ?").bind(active, now(), old.id).run();
+    await log2(db, me, "tour", old.id, `${active ? "\u0625\u0638\u0647\u0627\u0631" : "\u0625\u062E\u0641\u0627\u0621"}: ${JSON.parse(old.data).title}`);
+    return json({ ok: true });
+  }
+  if (old && method === "DELETE") {
+    const tour = JSON.parse(old.data);
+    await db.prepare("DELETE FROM tours WHERE id = ?").bind(old.id).run();
+    await dropPhotos(uploaded(tour));
+    await log2(db, me, "tour_delete", old.id, tour.title);
+    return json({ ok: true });
+  }
+  if (old && method === "PUT" || !m[1] && method === "POST") {
+    const { tour, error } = clean(body);
+    if (error) return fail(400, error);
+    const t = now(), id = old?.id || `t${randomHex(6)}`;
+    if (old) {
+      await db.prepare("UPDATE tours SET data = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(tour), t, id).run();
+      const keep = new Set(uploaded(tour));
+      await dropPhotos(uploaded(JSON.parse(old.data)).filter((x) => !keep.has(x)));
+    } else {
+      const first = await db.prepare("SELECT MIN(sort) AS n FROM tours").first();
+      await db.prepare("INSERT INTO tours (id, data, active, sort, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?)").bind(id, JSON.stringify(tour), (first?.n ?? 0) - 1, t, t).run();
+    }
+    await log2(db, me, old ? "tour" : "tour_add", id, tour.title);
+    return json({ ok: true, id });
+  }
+  return null;
+}
+
+// src/customer.js
+var TYPES = ["flight", "hotel", "visa", "esim", "tour"];
+var DAY2 = 864e5;
 async function customerOf(request, db) {
   const token = bearer(request);
   if (!token) return null;
@@ -492,9 +1032,9 @@ async function invoiceData(db, row) {
     }
   };
 }
-function cleanTravelers(list) {
-  if (!Array.isArray(list)) return [];
-  return list.slice(0, 30).map((x) => ({
+function cleanTravelers(list2) {
+  if (!Array.isArray(list2)) return [];
+  return list2.slice(0, 30).map((x) => ({
     id: str(x?.id, 30),
     first: str(x?.first, 60),
     last: str(x?.last, 60),
@@ -534,6 +1074,7 @@ async function customerApi(request, env, ctx, path, url) {
       login: whatsappReady(env, s) || env.OTP_DEMO === "1"
     });
   }
+  if (path.startsWith("/tours") && method === "GET") return publicTours(db, path);
   if (path === "/discount" && method === "POST") {
     if (!await allow(db, `code:${ip}`, 30, 3600)) return fail(429, "too many attempts");
     const s = await getSettings(db);
@@ -542,15 +1083,15 @@ async function customerApi(request, env, ctx, path, url) {
   if (path === "/flights" && method === "GET") {
     const s = await getSettings(db);
     if (s.price_source !== "live" || !env.DUFFEL_TOKEN) return json({ source: "mock" });
-    const p = url.searchParams;
+    const p2 = url.searchParams;
     const q = {
-      from: str(p.get("from"), 3).toUpperCase(),
-      to: str(p.get("to"), 3).toUpperCase(),
-      date: str(p.get("date"), 10),
-      cabin: +p.get("cabin") || 0,
-      adults: Math.min(9, Math.max(1, +p.get("adults") || 1)),
-      children: Math.min(8, Math.max(0, +p.get("children") || 0)),
-      infants: Math.min(4, Math.max(0, +p.get("infants") || 0))
+      from: str(p2.get("from"), 3).toUpperCase(),
+      to: str(p2.get("to"), 3).toUpperCase(),
+      date: str(p2.get("date"), 10),
+      cabin: +p2.get("cabin") || 0,
+      adults: Math.min(9, Math.max(1, +p2.get("adults") || 1)),
+      children: Math.min(8, Math.max(0, +p2.get("children") || 0)),
+      infants: Math.min(4, Math.max(0, +p2.get("infants") || 0))
     };
     if (!/^[A-Z]{3}$/.test(q.from) || !/^[A-Z]{3}$/.test(q.to) || !/^\d{4}-\d{2}-\d{2}$/.test(q.date)) {
       return fail(400, "invalid search");
@@ -610,7 +1151,7 @@ async function customerApi(request, env, ctx, path, url) {
     await db.prepare(`INSERT INTO customers (phone, name, created_at, last_login) VALUES (?, ?, ?, ?)
       ON CONFLICT(phone) DO UPDATE SET last_login = excluded.last_login`).bind(phone, str(body.name, 80), t, t).run();
     const token = randomHex();
-    await db.prepare("INSERT INTO customer_sessions (token_hash, phone, expires) VALUES (?, ?, ?)").bind(await sha256(token), phone, Date.now() + 180 * DAY).run();
+    await db.prepare("INSERT INTO customer_sessions (token_hash, phone, expires) VALUES (?, ?, ?)").bind(await sha256(token), phone, Date.now() + 180 * DAY2).run();
     const c = await db.prepare("SELECT phone, name FROM customers WHERE phone = ?").bind(phone).first();
     return json({ token, phone: c.phone, name: c.name });
   }
@@ -639,18 +1180,18 @@ async function customerApi(request, env, ctx, path, url) {
     const me = await customerOf(request, db);
     if (!me) return fail(401, "signed out");
     const row = await db.prepare("SELECT data FROM saved_travelers WHERE phone = ?").bind(me.phone).first();
-    let list = row ? JSON.parse(row.data) : [];
+    let list2 = row ? JSON.parse(row.data) : [];
     if (method === "PUT") {
-      const byId = new Map(list.map((x) => [x.id, x]));
+      const byId = new Map(list2.map((x) => [x.id, x]));
       for (const x of cleanTravelers(body.travelers)) {
         if (!byId.has(x.id) || (byId.get(x.id).updated || 0) <= x.updated) byId.set(x.id, x);
       }
       const removed = new Set(Array.isArray(body.removed) ? body.removed.map((x) => str(x, 30)) : []);
-      list = [...byId.values()].filter((x) => !removed.has(x.id)).slice(0, 30);
+      list2 = [...byId.values()].filter((x) => !removed.has(x.id)).slice(0, 30);
       await db.prepare(`INSERT INTO saved_travelers (phone, data, updated_at) VALUES (?, ?, ?)
-        ON CONFLICT(phone) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`).bind(me.phone, JSON.stringify(list), now()).run();
+        ON CONFLICT(phone) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`).bind(me.phone, JSON.stringify(list2), now()).run();
     }
-    return json({ travelers: list });
+    return json({ travelers: list2 });
   }
   if (path === "/me/claim" && method === "POST") {
     const me = await customerOf(request, db);
@@ -675,8 +1216,10 @@ async function customerApi(request, env, ctx, path, url) {
     };
     const lines = Array.isArray(body.lines) ? body.lines.slice(0, 40).map((l) => str(l, 300)) : [];
     const amount = Number.isInteger(body.amount) && body.amount >= 0 ? body.amount : -1;
-    const extra = JSON.stringify(body.extra && typeof body.extra === "object" ? body.extra : {});
-    if (!/^JG[A-Z0-9]{6}$/.test(b.id) || b.key.length < 16 || !TYPES.includes(b.type) || !b.title || !b.name || !b.phone || amount < 0 || extra.length > 12e3 || Number.isNaN(Date.parse(b.date))) {
+    const details = body.extra && typeof body.extra === "object" ? body.extra : {};
+    if (b.type === "tour") details.tour = cleanBookedTour(details.tour);
+    const extra = JSON.stringify(details);
+    if (!/^JG[A-Z0-9]{6}$/.test(b.id) || b.key.length < 16 || !TYPES.includes(b.type) || !b.title || !b.name || !b.phone || amount < 0 || b.type === "tour" && !details.tour || extra.length > 12e3 || Number.isNaN(Date.parse(b.date))) {
       return fail(400, "invalid booking");
     }
     if (!await allow(db, `book:${ip}`, 30, 3600)) return fail(429, "too many bookings");
@@ -760,7 +1303,7 @@ ${row.name} \xB7 ${row.phone}`)));
 }
 
 // src/reports.js
-var DAY2 = `substr(datetime(created_at, '+3 hours'), 1, 10)`;
+var DAY3 = `substr(datetime(created_at, '+3 hours'), 1, 10)`;
 var PAID = `status IN ('confirmed', 'issued')`;
 var isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
 function shift(day, days) {
@@ -775,19 +1318,19 @@ async function summary(db, from, to) {
       COALESCE(SUM(CASE WHEN status = 'active' THEN 1 END), 0) AS pending,
       COALESCE(SUM(CASE WHEN status = 'active' THEN amount END), 0) AS pending_value,
       COALESCE(SUM(CASE WHEN status = 'canceled' THEN 1 END), 0) AS canceled
-    FROM bookings WHERE ${DAY2} BETWEEN ? AND ?`).bind(from, to).first();
+    FROM bookings WHERE ${DAY3} BETWEEN ? AND ?`).bind(from, to).first();
 }
 async function grouped(db, field, from, to, limit = 50) {
   const { results } = await db.prepare(`SELECT ${field} AS k, COUNT(*) AS count,
       COALESCE(SUM(CASE WHEN ${PAID} THEN amount END), 0) AS revenue
-    FROM bookings WHERE ${DAY2} BETWEEN ? AND ? GROUP BY k ORDER BY revenue DESC, count DESC LIMIT ${limit}`).bind(from, to).all();
+    FROM bookings WHERE ${DAY3} BETWEEN ? AND ? GROUP BY k ORDER BY revenue DESC, count DESC LIMIT ${limit}`).bind(from, to).all();
   return results;
 }
 async function reports(db, url) {
-  const p = url.searchParams;
+  const p2 = url.searchParams;
   const today = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
-  const to = isDay(p.get("to")) ? p.get("to") : today;
-  const from = isDay(p.get("from")) ? p.get("from") : shift(to, -29);
+  const to = isDay(p2.get("to")) ? p2.get("to") : today;
+  const from = isDay(p2.get("from")) ? p2.get("from") : shift(to, -29);
   if (from > to) return fail(400, "invalid period");
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
   if (days > 731) return fail(400, "period too long");
@@ -797,12 +1340,12 @@ async function reports(db, url) {
     summary(db, prevFrom, prevTo),
     grouped(db, "type", from, to),
     grouped(db, "method", from, to),
-    db.prepare(`SELECT ${DAY2} AS day, COUNT(*) AS count,
+    db.prepare(`SELECT ${DAY3} AS day, COUNT(*) AS count,
         COALESCE(SUM(CASE WHEN ${PAID} THEN amount END), 0) AS revenue
-      FROM bookings WHERE ${DAY2} BETWEEN ? AND ? GROUP BY day ORDER BY day`).bind(from, to).all(),
+      FROM bookings WHERE ${DAY3} BETWEEN ? AND ? GROUP BY day ORDER BY day`).bind(from, to).all(),
     db.prepare(`SELECT title AS k, COUNT(*) AS count,
         COALESCE(SUM(CASE WHEN ${PAID} THEN amount END), 0) AS revenue
-      FROM bookings WHERE ${DAY2} BETWEEN ? AND ? AND type = 'flight' GROUP BY title ORDER BY count DESC, revenue DESC LIMIT 10`).bind(from, to).all(),
+      FROM bookings WHERE ${DAY3} BETWEEN ? AND ? AND type = 'flight' GROUP BY title ORDER BY count DESC, revenue DESC LIMIT 10`).bind(from, to).all(),
     db.prepare(`SELECT staff_name AS k, COUNT(*) AS count,
         SUM(CASE WHEN action = 'status' THEN 1 ELSE 0 END) AS statuses,
         SUM(CASE WHEN action = 'ticket' THEN 1 ELSE 0 END) AS tickets,
@@ -834,7 +1377,7 @@ var FLIGHT_STATES = ["on_time", "delayed", "boarding", "departed", "landed", "ca
 var STATUSES = ["active", "confirmed", "issued", "canceled"];
 var STATUS_AR2 = { active: "\u0642\u064A\u062F \u0627\u0644\u0645\u0631\u0627\u062C\u0639\u0629", confirmed: "\u0645\u0624\u0643\u062F", issued: "\u062A\u0645 \u0627\u0644\u0625\u0635\u062F\u0627\u0631", canceled: "\u0645\u0644\u063A\u0649" };
 var ROLES = ["owner", "agent"];
-var DAY3 = 864e5;
+var DAY4 = 864e5;
 var MAX_TICKET = 10 * 1024 * 1024;
 var CHUNK = 900 * 1024;
 var ROOT = { id: 0, username: "admin", name: "\u0627\u0644\u0645\u062F\u064A\u0631", role: "owner", active: 1 };
@@ -852,7 +1395,7 @@ var staffOut = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.r
 async function adminApi(request, env, ctx, path, url) {
   const db = env.DB;
   const method = request.method;
-  const isUpload = path.endsWith("/ticket") && method === "PUT";
+  const isUpload = (path.endsWith("/ticket") || path === "/tours/photo") && method === "PUT";
   const body = method === "GET" || isUpload ? {} : await request.json().catch(() => ({}));
   if (path === "/login" && method === "POST") {
     const username = str(body.username, 40).toLowerCase();
@@ -868,7 +1411,7 @@ async function adminApi(request, env, ctx, path, url) {
     }
     if (!who) return fail(401, "wrong username or password");
     const token = randomHex();
-    await db.prepare("INSERT INTO staff_sessions (token_hash, staff_id, expires) VALUES (?, ?, ?)").bind(await sha256(token), who.id, Date.now() + 14 * DAY3).run();
+    await db.prepare("INSERT INTO staff_sessions (token_hash, staff_id, expires) VALUES (?, ?, ?)").bind(await sha256(token), who.id, Date.now() + 14 * DAY4).run();
     await db.prepare("DELETE FROM staff_sessions WHERE expires < ?").bind(Date.now()).run();
     await log(db, who, "login", who.username);
     return json({ token, name: who.name, role: who.role, username: who.username });
@@ -914,6 +1457,10 @@ async function adminApi(request, env, ctx, path, url) {
   }
   if (path.startsWith("/support")) {
     const r = await adminSupport(request, env, path, url, body, me, log);
+    if (r) return r;
+  }
+  if (path === "/tours" || path.startsWith("/tours/")) {
+    const r = await adminTours(request, db, path, body, me, log);
     if (r) return r;
   }
   if (bm && (!bm[2] || bm[2] === "ticket")) {

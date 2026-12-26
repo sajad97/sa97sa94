@@ -31,7 +31,7 @@ class AppConfig {
   static String get whatsapp => app.contact['whatsapp'] ?? '9647700000000';
   static String get phone => app.contact['phone'] ?? '+9647700000000';
   static String get email => app.contact['email'] ?? 'info@journeygate.app';
-  static const version = '1.1.0';
+  static const version = '1.2.0';
 }
 
 final app = AppState();

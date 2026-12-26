@@ -9,6 +9,7 @@ import 'flights.dart';
 import 'pickers.dart';
 import 'profile.dart';
 import 'services.dart';
+import 'tours.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key});
@@ -21,6 +22,7 @@ class _HomeTabState extends State<HomeTab> {
     'hotels' => 1,
     'esim' => 2,
     'visa' => 3,
+    'tours' => 4,
     _ => 0,
   };
 
@@ -32,6 +34,7 @@ class _HomeTabState extends State<HomeTab> {
       (Icons.hotel_rounded, t('فنادق', 'Hotels')),
       (Icons.sim_card_rounded, 'eSIM'),
       (Icons.badge_rounded, t('فيزا', 'Visa')),
+      (Icons.tour_rounded, t('كروبات', 'Tours')),
     ];
     return ListView(padding: EdgeInsets.zero, children: [
       SizedBox(
@@ -178,7 +181,8 @@ class _HomeTabState extends State<HomeTab> {
         0 => const FlightsHome(),
         1 => const HotelsHome(),
         2 => const EsimHome(),
-        _ => const VisaHome(),
+        3 => const VisaHome(),
+        _ => const ToursHome(),
       },
       const SizedBox(height: 28),
     ]);
@@ -670,8 +674,8 @@ class _PromoBannersState extends State<PromoBanners> {
     final items = [
       (Icons.airline_seat_recline_extra_rounded,
           t('عالمك، بوابتك للسفر', 'Your world, your gateway to travel'),
-          t('طيران، فنادق، فيزا وشرائح eSIM في مكان واحد',
-              'Flights, hotels, visas and eSIMs in one place'),
+          t('طيران، فنادق، كروبات، فيزا وشرائح eSIM في مكان واحد',
+              'Flights, hotels, tours, visas and eSIMs in one place'),
           [C.navyDark, C.navy]),
       (Icons.sim_card_rounded,
           t('ابقَ متصلاً أينما سافرت', 'Stay connected wherever you go'),

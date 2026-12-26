@@ -188,6 +188,31 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
 .hbar .b { height: 8px; background: var(--bg); border-radius: 8px; margin-top: 4px; overflow: hidden; }
 .hbar .b i { display: block; height: 100%; background: var(--gold); border-radius: 8px; }
 
+/* tours */
+.tours { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+.tour { overflow: hidden; display: flex; flex-direction: column; }
+.tour .pic { height: 160px; background: var(--navy) center/cover; position: relative; }
+.tour .pic span { position: absolute; top: 10px; inset-inline-start: 10px; }
+.tour .in { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.tour h3 { margin: 0; font-size: 16.5px; }
+.tour .sub { color: var(--muted); font-size: 13px; }
+.tour .actions { margin-top: auto; padding-top: 8px; }
+.dep { display: flex; justify-content: space-between; font-size: 13.5px; border-top: 1px solid var(--line); padding-top: 5px; }
+.dep.over { color: var(--red); font-weight: 700; }
+.drawer.wide { max-width: 680px; }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+.photos figure { margin: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.photos img { width: 100%; height: 90px; object-fit: cover; display: block; }
+.photos div { display: flex; justify-content: space-between; padding: 5px; }
+.deprow { display: grid; grid-template-columns: 1fr 110px 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.drawer details { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; }
+.drawer summary { font-weight: 700; cursor: pointer; }
+.drawer details[open] summary { margin-bottom: 10px; }
+.drawer h4 { margin: 18px 0 8px; font-size: 15.5px; }
+.hint { color: var(--muted); font-size: 12.5px; }
+.toursbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.toursbar p { margin: 0; flex: 1; color: var(--muted); font-size: 14px; }
+
 /* tracking */
 .track { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 12px 0; }
 .track .now { background: var(--blue-soft); border-radius: 10px; padding: 8px 12px; font-size: 14px; margin-bottom: 10px; }
@@ -229,6 +254,7 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
       <div class="brand"><img src="/lp/logo_mark.png" alt=""><div>بوابة الرحلة<small>لوحة الإدارة</small></div></div>
       <nav>
         <button data-view="bookings" class="on">الحجوزات</button>
+        <button data-view="tours">الكروبات</button>
         <button data-view="support">الدعم<span class="count" id="supCount" hidden></span></button>
         <button data-view="reports" data-owner>التقارير</button>
         <button data-view="staff" data-owner>الموظفون</button>
@@ -259,6 +285,7 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
             <option value="hotel">فنادق</option>
             <option value="visa">فيزا</option>
             <option value="esim">eSIM</option>
+            <option value="tour">كروبات ورحلات</option>
           </select>
           <input type="search" id="q" placeholder="ابحث بالمرجع أو الاسم أو الهاتف">
           <button class="btn ghost small" id="csv">تصدير CSV</button>
@@ -271,6 +298,12 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
         </div>
         <div class="empty" id="empty" hidden><b>لا توجد حجوزات</b>ستظهر هنا الطلبات التي يرسلها الزبائن من التطبيق والموقع.</div>
       </div>
+    </section>
+
+    <section id="view-tours" hidden>
+      <div class="toursbar"><p id="toursInfo"></p><button class="btn" id="tourNew" data-owner>+ إضافة كروب أو رحلة</button></div>
+      <div class="tours" id="tours"></div>
+      <div class="card empty" id="toursEmpty" hidden><b>لا توجد رحلات بعد</b>أضف أول كروب ليظهر في التطبيق والموقع.</div>
     </section>
 
     <section id="view-support" hidden>
@@ -405,12 +438,13 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
 </div>
 
 <div class="overlay" id="overlay" hidden><aside class="drawer" id="drawer"></aside></div>
+<div class="overlay" id="tourOverlay" hidden><aside class="drawer wide" id="tourDrawer"></aside></div>
 <div class="toast" id="toast" hidden></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 const STATUS = { active: 'قيد المراجعة', confirmed: 'مؤكد', issued: 'تم الإصدار', canceled: 'ملغى' };
-const TYPE = { flight: 'طيران', hotel: 'فنادق', visa: 'فيزا', esim: 'eSIM' };
+const TYPE = { flight: 'طيران', hotel: 'فنادق', visa: 'فيزا', esim: 'eSIM', tour: 'كروبات' };
 let token = sessionStorage.getItem('jg_admin_token') || '';
 let me = null;
 let bookings = [], statusFilter = '', openId = null, seen = null, view = 'bookings';
@@ -435,6 +469,12 @@ const ERRORS = {
   'username taken': 'اسم المستخدم مستخدم من قبل',
   'invalid username': 'اسم المستخدم: 3 أحرف إنكليزية أو أرقام على الأقل',
   'password must be at least 8 characters': 'كلمة المرور 8 أحرف على الأقل',
+  'tour title is required': 'اكتب عنوان الرحلة',
+  'tour days are required': 'اكتب عدد الأيام (من 1 إلى 60)',
+  'tour price is required': 'اكتب سعر البالغ (1,000 د.ع فما فوق)',
+  'invalid departure': 'أكمل تاريخ كل موعد وعدد مقاعده',
+  'not a photo': 'الملف ليس صورة',
+  'photo is too large': 'حجم الصورة كبير جداً',
   'not a pdf': 'الملف ليس PDF',
   'file must be under 10 MB': 'حجم الملف يجب أن يكون أقل من 10 MB',
   'TELEGRAM_BOT_TOKEN is not set': 'لم يُضبط مفتاح بوت تيليغرام على السيرفر',
@@ -459,7 +499,7 @@ const api = async (...a) => (await call(...a)).json();
 function logout(expired) {
   if (!expired && token) call('/logout', 'POST').catch(() => {});
   token = ''; me = null; sessionStorage.removeItem('jg_admin_token');
-  $('shell').hidden = true; $('login').hidden = false; $('overlay').hidden = true;
+  $('shell').hidden = true; $('login').hidden = false; $('overlay').hidden = true; $('tourOverlay').hidden = true;
 }
 
 async function start() {
@@ -886,11 +926,179 @@ document.querySelector('nav').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const v = b.dataset.view;
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-  for (const name of ['bookings', 'support', 'reports', 'staff', 'audit', 'settings']) $('view-' + name).hidden = name !== v;
+  for (const name of ['bookings', 'tours', 'support', 'reports', 'staff', 'audit', 'settings']) $('view-' + name).hidden = name !== v;
   view = v;
-  const show = { settings: loadSettings, staff: loadStaff, audit: () => loadAudit(false), support: loadChats, reports: loadReports }[v];
+  const show = { tours: loadTours, settings: loadSettings, staff: loadStaff, audit: () => loadAudit(false), support: loadChats, reports: loadReports }[v];
   if (show) show().catch((err) => toast(err.message));
 };
+
+// ------------------------------------------------------------------- tours
+let tours = [], editing = null; // editing: { id, photos, departures } while the form is open
+const tourPhoto = (t) => t.photos[0]?.src || '';
+const isoDay = (s) => s.split('-').reverse().map(Number).join('/');
+const tourBookings = (id, date) => bookings.filter((b) => b.type === 'tour' && b.status !== 'canceled' && b.extra?.tour?.id === id && typeof b.extra.tour.date === 'string' && (!date || b.extra.tour.date === date));
+
+async function loadTours() {
+  tours = (await api('/tours')).tours;
+  const owner = me.role === 'owner', today = new Date().toISOString().slice(0, 10);
+  const samples = tours.filter((t) => t.sample && t.active).length;
+  $('toursInfo').textContent = samples
+    ? `${samples} من الرحلات الظاهرة أمثلة بأسعار ومواعيد افتراضية. عدّلها أو أخفِها قبل استقبال زبائن.`
+    : 'الكروب له مواعيد ومقاعد محددة، والرحلة الخاصة يختار الزبون تاريخها.';
+  $('toursEmpty').hidden = tours.length > 0;
+  $('tours').innerHTML = tours.map((t) => {
+    const next = t.departures.filter((d) => d.date >= today);
+    return `<div class="card tour ${t.active ? '' : 'off'}" data-id="${esc(t.id)}">
+      <div class="pic" style="background-image:url('${esc(tourPhoto(t))}')"><span class="role ${t.kind === 'group' ? '' : 'owner'}">${t.kind === 'group' ? 'كروب' : 'رحلة خاصة'}${t.sample ? ' · مثال' : ''}${t.active ? '' : ' · مخفية'}</span></div>
+      <div class="in"><h3>${esc(t.title)}</h3>
+        <div class="sub">${t.days} ${t.days > 10 ? 'يوماً' : 'أيام'} · من ${esc(t.from)} · <b class="num">${money(t.price)}</b> د.ع</div>
+        ${next.slice(0, 4).map((d) => `<div class="dep ${d.booked > d.seats ? 'over' : ''}"><span class="num">${isoDay(d.date)}</span><span>محجوز <b class="num">${d.booked} / ${d.seats}</b></span></div>`).join('')}
+        ${t.kind === 'group' && !next.length ? '<div class="dep over">لا توجد مواعيد قادمة</div>' : ''}
+        <div class="actions">
+          ${owner ? `<button class="btn small" data-t="edit">تعديل</button><button class="btn ghost small" data-t="toggle">${t.active ? 'إخفاء' : 'إظهار'}</button>` : ''}
+          <button class="btn ghost small" data-t="people">المسجّلون (${tourBookings(t.id).length})</button>
+        </div></div></div>`;
+  }).join('');
+}
+
+$('tourNew').onclick = () => editTour(null);
+$('tours').onclick = async (e) => {
+  const act = e.target.closest('[data-t]')?.dataset.t; if (!act) return;
+  const t = tours.find((x) => x.id === e.target.closest('.tour').dataset.id);
+  if (act === 'edit') editTour(t);
+  if (act === 'people') showPeople(t);
+  if (act === 'toggle') {
+    try { await api('/tours/' + t.id, 'PATCH', { active: !t.active }); await loadTours(); toast(t.active ? 'أُخفيت من التطبيق والموقع' : 'أصبحت ظاهرة للزبائن'); } catch (err) { toast(err.message); }
+  }
+};
+
+// ---- the people of each departure
+const count = (b, k) => Math.max(0, parseInt(b.extra.tour[k], 10) || 0);
+function showPeople(t) {
+  const dates = [...new Set(tourBookings(t.id).map((b) => b.extra.tour.date))].sort();
+  editing = null;
+  $('tourDrawer').innerHTML = `<div class="head"><div><h2>${esc(t.title)}</h2><div class="hint">المسجّلون حسب الموعد، من دون الحجوزات الملغاة</div></div><button class="x" data-e="close" aria-label="إغلاق">×</button></div>
+    ${dates.length ? '' : '<div class="empty"><b>لا يوجد مسجّلون بعد</b></div>'}
+    ${dates.map((d) => {
+      const list = tourBookings(t.id, d), n = list.reduce((s, b) => s + count(b, 'adults') + count(b, 'children'), 0);
+      return `<h4><span class="num">${esc(isoDay(d))}</span> · ${n} أشخاص</h4><div class="rows">${list.map((b) => `<div><span class="num">${esc(b.id)}</span><b>${esc(b.name)} <span class="num" style="flex:none">${esc(b.phone)}</span><br><small class="hint">${count(b, 'adults')} بالغ${count(b, 'children') ? ` · ${count(b, 'children')} طفل` : ''}${count(b, 'singles') ? ` · ${count(b, 'singles')} غرفة مفردة` : ''} · ${STATUS[b.status]}</small></b></div>`).join('')}</div>`;
+    }).join('')}
+    ${dates.length ? '<button class="btn ghost small" data-e="csv">تصدير القائمة CSV</button>' : ''}`;
+  $('tourDrawer').dataset.id = t.id;
+  $('tourOverlay').hidden = false;
+}
+function peopleCsv(t) {
+  // A leading = + - @ would run as a formula in Excel.
+  const cell = (v) => { const s = String(v ?? ''); return `"${(/^[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
+  const rows = [['الموعد', 'المرجع', 'الاسم', 'الهاتف', 'بالغون', 'أطفال', 'غرف مفردة', 'المبلغ', 'الحالة'],
+    ...tourBookings(t.id).sort((a, b) => a.extra.tour.date.localeCompare(b.extra.tour.date))
+      .map((b) => [b.extra.tour.date, b.id, b.name, b.phone, count(b, 'adults'), count(b, 'children'), count(b, 'singles'), b.amount, STATUS[b.status]])];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = `${t.id}.csv`; a.click(); URL.revokeObjectURL(a.href);
+}
+
+// ---- the form
+const inp = (k, label, v, attr = '') => `<div class="field"><label for="tf-${k}">${label}</label><input id="tf-${k}" value="${esc(v ?? '')}" ${attr}></div>`;
+const area = (k, label, v, rows = 4) => `<div class="field"><label for="tf-${k}">${label}</label><textarea id="tf-${k}" rows="${rows}">${esc(Array.isArray(v) ? v.join('\n') : v ?? '')}</textarea></div>`;
+function editTour(t) {
+  const x = t || { kind: 'group', photos: [], departures: [], days: '', nights: '', min: 1, from: 'بغداد', from_en: 'Baghdad' };
+  editing = { id: t?.id || '', photos: x.photos.map((p) => ({ ...p })), departures: x.departures.map((d) => ({ ...d })) };
+  $('tourDrawer').innerHTML = `<div class="head"><div><h2>${t ? 'تعديل الرحلة' : 'رحلة جديدة'}</h2>${t?.sample ? '<div class="hint">هذه رحلة مثال. بعد الحفظ تُعتبر رحلة حقيقية.</div>' : ''}</div><button class="x" data-e="close" aria-label="إغلاق">×</button></div>
+    <div class="field"><label for="tf-kind">النوع</label><select id="tf-kind"><option value="group">كروب بمواعيد ومقاعد محددة</option><option value="trip" ${x.kind === 'trip' ? 'selected' : ''}>رحلة خاصة، الزبون يختار التاريخ</option></select></div>
+    ${inp('title', 'العنوان', x.title, 'placeholder="كروب إسطنبول وبورصة" maxlength="120"')}
+    <div class="grid2">${inp('place', 'الدولة', x.place)}${inp('flag', 'علم الدولة (إيموجي)', x.flag, 'placeholder="🇹🇷"')}
+      ${inp('from', 'الانطلاق من', x.from)}${inp('hotel', 'الفندق', x.hotel)}
+      ${inp('days', 'عدد الأيام', x.days, 'type="number" min="1" max="60"')}${inp('nights', 'عدد الليالي', x.nights, 'type="number" min="0" max="60"')}
+      ${inp('price', 'سعر البالغ (د.ع)', x.price, 'type="number" min="1000" step="1000"')}${inp('child', 'سعر الطفل (د.ع)', x.child, 'type="number" min="0" step="1000"')}
+      ${inp('single', 'إضافة الغرفة المفردة (د.ع)', x.single, 'type="number" min="0" step="1000"')}<div id="minBox">${inp('min', 'أقل عدد أشخاص', x.min, 'type="number" min="1" max="20"')}</div></div>
+    ${area('summary', 'وصف قصير', x.summary, 2)}
+    <h4>الصور</h4><div class="hint">الصورة الأولى هي الغلاف. ارفع صوراً تملك حق استخدامها.</div>
+    <div class="photos" id="tf-photos"></div>
+    <label class="btn ghost small" style="display:inline-block;cursor:pointer;color:var(--navy)">+ رفع صور<input type="file" id="tf-files" accept="image/*" multiple hidden></label>
+    <div id="depBox"><h4>المواعيد والمقاعد</h4><div id="tf-deps"></div><button class="btn ghost small" data-e="dep-add">+ إضافة موعد</button></div>
+    <h4>البرنامج والتفاصيل</h4>
+    ${area('itinerary', 'البرنامج: كل سطر يوم، بصيغة «العنوان | التفاصيل»', x.itinerary, 7)}
+    ${area('includes', 'السعر يشمل (كل سطر بند)', x.includes)}
+    ${area('excludes', 'السعر لا يشمل (كل سطر بند)', x.excludes, 3)}
+    <details><summary>النص الإنكليزي (اختياري)</summary><p class="hint">إذا تُرك فارغاً يظهر النص العربي لمستخدمي الواجهة الإنكليزية.</p>
+      ${inp('title_en', 'Title', x.title_en, 'dir="ltr"')}<div class="grid2">${inp('place_en', 'Country', x.place_en, 'dir="ltr"')}${inp('from_en', 'Leaves from', x.from_en, 'dir="ltr"')}</div>${inp('hotel_en', 'Hotel', x.hotel_en, 'dir="ltr"')}
+      ${area('summary_en', 'Summary', x.summary_en, 2)}${area('itinerary_en', 'Day by day (title | details)', x.itinerary_en, 6)}${area('includes_en', 'Included', x.includes_en)}${area('excludes_en', 'Not included', x.excludes_en, 3)}</details>
+    <div class="err" id="tf-err" role="alert"></div>
+    <div class="actions"><button class="btn" data-e="save" id="tf-save">حفظ</button>${t ? '<button class="btn ghost" data-e="delete" style="color:var(--red)">حذف الرحلة</button>' : ''}</div>`;
+  $('tf-kind').onchange = syncKind;
+  $('tf-files').onchange = (e) => addPhotos([...e.target.files]).finally(() => { e.target.value = ''; });
+  syncKind(); drawPhotos(); drawDeps();
+  $('tourOverlay').hidden = false; $('tourDrawer').scrollTop = 0;
+}
+function syncKind() { const g = $('tf-kind').value === 'group'; $('depBox').hidden = !g; $('minBox').hidden = g; }
+function drawPhotos() {
+  $('tf-photos').innerHTML = editing.photos.map((p, i) => `<figure><img src="${esc(p.src)}" alt=""><div>${i ? `<button class="btn ghost small" data-e="photo-first" data-i="${i}">غلاف</button>` : '<span class="hint">الغلاف</span>'}<button class="btn ghost small" data-e="photo-del" data-i="${i}" aria-label="حذف الصورة">×</button></div></figure>`).join('');
+}
+function drawDeps() {
+  $('tf-deps').innerHTML = editing.departures.map((d, i) => `<div class="deprow"><input type="date" class="num" data-dep="date" data-i="${i}" value="${esc(d.date)}" aria-label="تاريخ الانطلاق"><input type="number" class="num" min="1" max="500" data-dep="seats" data-i="${i}" value="${esc(d.seats)}" placeholder="المقاعد" aria-label="المقاعد"><span class="hint">${d.booked ? `محجوز ${d.booked}` : ''}</span><button class="btn ghost small" data-e="dep-del" data-i="${i}" aria-label="حذف الموعد">×</button></div>`).join('');
+}
+// Phone photos are far bigger than needed: shrink them here before sending.
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  for (const [side, q] of [[1600, .82], [1280, .75], [1000, .65]]) {
+    const k = Math.min(1, side / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); // see-through PNGs
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', q));
+    if (blob && blob.size < 880 * 1024) return blob;
+  }
+  throw new Error('حجم الصورة كبير جداً');
+}
+async function addPhotos(files) {
+  const target = editing;
+  for (const f of files) {
+    if (target.photos.length >= 12) return toast('12 صورة كحد أقصى');
+    toast('جارٍ رفع الصور…');
+    try {
+      const blob = await shrink(f).catch(() => { throw new Error('تعذّرت قراءة الصورة، استخدم JPG أو PNG'); });
+      const { src } = await api('/tours/photo', 'PUT', blob, { 'Content-Type': 'image/jpeg' });
+      target.photos.push({ src, credit: '', link: '' });
+      if (editing === target) drawPhotos();
+    } catch (e) { return toast(e.message); }
+  }
+  toast('تم رفع الصور، اضغط «حفظ» لاعتمادها');
+}
+async function saveTour() {
+  const v = (k) => $('tf-' + k).value.trim(), n = (k) => (v(k) === '' ? undefined : Math.round(Number(v(k))));
+  const lines = (k) => v(k).split('\n').map((s) => s.trim()).filter(Boolean);
+  const body = { kind: v('kind'), photos: editing.photos, departures: editing.departures.map((d) => ({ date: d.date, seats: Number(d.seats) })) };
+  for (const k of ['title', 'title_en', 'place', 'place_en', 'flag', 'from', 'from_en', 'hotel', 'hotel_en', 'summary', 'summary_en']) body[k] = v(k);
+  for (const k of ['days', 'nights', 'price', 'child', 'single', 'min']) body[k] = n(k);
+  for (const k of ['itinerary', 'itinerary_en', 'includes', 'includes_en', 'excludes', 'excludes_en']) body[k] = lines(k);
+  $('tf-err').textContent = ''; $('tf-save').disabled = true;
+  try {
+    await api('/tours' + (editing.id ? '/' + editing.id : ''), editing.id ? 'PUT' : 'POST', body);
+    closeTour(); await loadTours(); toast('تم الحفظ، وظهر التعديل في التطبيق والموقع');
+  } catch (e) { if ($('tf-err')) $('tf-err').textContent = e.message; else toast(e.message); }
+  if ($('tf-save')) $('tf-save').disabled = false;
+}
+function closeTour() { $('tourOverlay').hidden = true; $('tourDrawer').innerHTML = ''; editing = null; }
+$('tourDrawer').addEventListener('input', (e) => { const k = e.target.dataset.dep; if (k) editing.departures[+e.target.dataset.i][k] = e.target.value; });
+$('tourDrawer').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-e]'); if (!b) return;
+  const i = +b.dataset.i, act = b.dataset.e;
+  if (act === 'close' && (!editing || confirm('إغلاق من دون حفظ؟'))) closeTour();
+  if (act === 'csv') peopleCsv(tours.find((x) => x.id === $('tourDrawer').dataset.id));
+  if (act === 'photo-del') { editing.photos.splice(i, 1); drawPhotos(); }
+  if (act === 'photo-first') { editing.photos.unshift(...editing.photos.splice(i, 1)); drawPhotos(); }
+  if (act === 'dep-add') { editing.departures.push({ date: '', seats: editing.departures.at(-1)?.seats || 30 }); drawDeps(); }
+  if (act === 'dep-del') {
+    const d = editing.departures[i];
+    if (!d.booked || confirm(`يوجد ${d.booked} مسجّلون على هذا الموعد. حجوزاتهم تبقى، لكن الموعد يختفي من التطبيق. حذف؟`)) { editing.departures.splice(i, 1); drawDeps(); }
+  }
+  if (act === 'save') saveTour();
+  if (act === 'delete' && confirm('حذف الرحلة نهائياً مع صورها؟ حجوزات الزبائن تبقى محفوظة.')) {
+    try { await api('/tours/' + editing.id, 'DELETE'); closeTour(); await loadTours(); toast('تم حذف الرحلة'); } catch (err) { toast(err.message); }
+  }
+});
 
 // ------------------------------------------------------------------- staff
 const ROLE = { owner: 'مالك', agent: 'موظف حجوزات' };
@@ -937,7 +1145,7 @@ $('staffForm').onsubmit = async (e) => {
 const ACTION = {
   login: 'تسجيل دخول', status: 'تغيير الحالة', note: 'ملاحظة', ticket: 'رفع تذكرة', ticket_delete: 'حذف تذكرة',
   staff_add: 'إضافة موظف', staff_edit: 'تعديل موظف', settings: 'تعديل الإعدادات',
-  tracking: 'تحديث حالة الرحلة', support_reply: 'رد على الدعم', support_close: 'إغلاق محادثة', support_open: 'إعادة فتح محادثة',
+  tracking: 'تحديث حالة الرحلة', tour: 'تعديل رحلة', tour_add: 'إضافة رحلة', tour_delete: 'حذف رحلة', support_reply: 'رد على الدعم', support_close: 'إغلاق محادثة', support_open: 'إعادة فتح محادثة',
 };
 let audit = [];
 async function loadAudit(more) {

@@ -6,6 +6,7 @@ import { ticketResponse, invoiceData } from './customer.js';
 import { notifyCustomer, telegram, trackingText } from './notify.js';
 import { adminSupport } from './support.js';
 import { reports } from './reports.js';
+import { adminTours } from './tours.js';
 import { json, fail, str, now, randomHex, sha256, sameSecret, hashPassword, checkPassword, normPhone, allow, bearer } from './util.js';
 
 const FLIGHT_STATES = ['on_time', 'delayed', 'boarding', 'departed', 'landed', 'canceled', 'changed'];
@@ -39,7 +40,7 @@ const staffOut = (u) => ({ id: u.id, username: u.username, name: u.name, role: u
 export async function adminApi(request, env, ctx, path, url) {
   const db = env.DB;
   const method = request.method;
-  const isUpload = path.endsWith('/ticket') && method === 'PUT';
+  const isUpload = (path.endsWith('/ticket') || path === '/tours/photo') && method === 'PUT';
   const body = method === 'GET' || isUpload ? {} : await request.json().catch(() => ({}));
 
   if (path === '/login' && method === 'POST') {
@@ -108,6 +109,10 @@ export async function adminApi(request, env, ctx, path, url) {
   }
   if (path.startsWith('/support')) {
     const r = await adminSupport(request, env, path, url, body, me, log);
+    if (r) return r;
+  }
+  if (path === '/tours' || path.startsWith('/tours/')) {
+    const r = await adminTours(request, db, path, body, me, log);
     if (r) return r;
   }
   if (bm && (!bm[2] || bm[2] === 'ticket')) {

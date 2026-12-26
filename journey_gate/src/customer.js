@@ -6,8 +6,9 @@ import { searchFlights } from './flights.js';
 import { sendOtp, whatsappReady, telegram, newBookingText } from './notify.js';
 import { json, fail, str, now, randomHex, sha256, otpCode, sameSecret, normPhone, allow, bearer } from './util.js';
 import { customerSupport } from './support.js';
+import { publicTours, cleanBookedTour } from './tours.js';
 
-const TYPES = ['flight', 'hotel', 'visa', 'esim'];
+const TYPES = ['flight', 'hotel', 'visa', 'esim', 'tour'];
 const DAY = 86400000;
 
 /** The customer a session token belongs to, or null. */
@@ -85,6 +86,8 @@ export async function customerApi(request, env, ctx, path, url) {
       login: whatsappReady(env, s) || env.OTP_DEMO === '1',
     });
   }
+
+  if (path.startsWith('/tours') && method === 'GET') return publicTours(db, path);
 
   if (path === '/discount' && method === 'POST') {
     if (!(await allow(db, `code:${ip}`, 30, 3600))) return fail(429, 'too many attempts');
@@ -243,9 +246,11 @@ export async function customerApi(request, env, ctx, path, url) {
     };
     const lines = Array.isArray(body.lines) ? body.lines.slice(0, 40).map((l) => str(l, 300)) : [];
     const amount = Number.isInteger(body.amount) && body.amount >= 0 ? body.amount : -1;
-    const extra = JSON.stringify(body.extra && typeof body.extra === 'object' ? body.extra : {});
+    const details = body.extra && typeof body.extra === 'object' ? body.extra : {};
+    if (b.type === 'tour') details.tour = cleanBookedTour(details.tour);
+    const extra = JSON.stringify(details);
     if (!/^JG[A-Z0-9]{6}$/.test(b.id) || b.key.length < 16 || !TYPES.includes(b.type) ||
-        !b.title || !b.name || !b.phone || amount < 0 || extra.length > 12000 ||
+        !b.title || !b.name || !b.phone || amount < 0 || (b.type === 'tour' && !details.tour) || extra.length > 12000 ||
         Number.isNaN(Date.parse(b.date))) {
       return fail(400, 'invalid booking');
     }

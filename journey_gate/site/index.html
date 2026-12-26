@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>بوابة الرحلة | Journey Gate</title>
-<meta name="description" content="بوابة الرحلة: احجز الطيران والفنادق واطلب الفيزا وشريحة eSIM من مكان واحد.">
+<meta name="description" content="بوابة الرحلة: احجز الطيران والفنادق والكروبات السياحية واطلب الفيزا وشريحة eSIM من مكان واحد.">
 <meta name="theme-color" content="#142D49">
 <link rel="icon" href="/favicon.png">
 <style>
@@ -125,6 +125,18 @@ h2 { font-size: clamp(22px, 2.6vw, 30px); color: var(--navy-deep); }
 .deal small { color: var(--muted); font-size: 13.5px; }
 .deal em { font-style: normal; margin-top: 10px; color: var(--navy); font-weight: 800; font-size: 14.5px; }
 
+.tours { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.tour { background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; transition: transform .15s, box-shadow .15s; }
+.tour:hover { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(20,45,73,.1); }
+.tour .pic { position: relative; aspect-ratio: 4 / 3; background: var(--navy); }
+.tour .pic img { width: 100%; height: 100%; object-fit: cover; }
+.tour .pic span { position: absolute; top: 12px; inset-inline-start: 12px; background: var(--navy); color: #fff; font-size: 13px; font-weight: 800; padding: 4px 12px; border-radius: 9px; }
+.tour .pic span.trip { background: var(--gold); }
+.tour .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.tour b { font-size: 17.5px; line-height: 1.4; }
+.tour small { color: var(--muted); font-size: 13.5px; }
+.tour em { font-style: normal; margin-top: auto; padding-top: 10px; color: var(--navy); font-weight: 800; }
+
 .dests { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
 .dest { border-radius: 18px; color: #fff; padding: 16px; min-height: 132px; display: flex; flex-direction: column; justify-content: flex-end; position: relative; overflow: hidden; transition: transform .15s; }
 .dest:hover { transform: translateY(-3px); }
@@ -170,7 +182,7 @@ footer { margin-top: 64px; background: #fff; border-top: 1px solid var(--line); 
   .fields, .fields.two { grid-template-columns: 1fr 1fr; }
   .go { grid-column: 1 / -1; }
   .promos { grid-template-columns: 1fr; }
-  .deals { grid-template-columns: 1fr 1fr; }
+  .deals, .tours { grid-template-columns: 1fr 1fr; }
   .dests { grid-template-columns: repeat(3, 1fr); }
   .why { grid-template-columns: 1fr 1fr; }
   .why div:nth-child(3) { border-inline-start: 0; }
@@ -182,7 +194,7 @@ footer { margin-top: 64px; background: #fff; border-top: 1px solid var(--line); 
 }
 @media (max-width: 520px) {
   .tools .pill:not(.solid) { display: none; }
-  .fields, .fields.two { grid-template-columns: 1fr; }
+  .fields, .fields.two, .tours { grid-template-columns: 1fr; }
   .dests { grid-template-columns: 1fr 1fr; }
   .why { grid-template-columns: 1fr; }
   .why div { border-inline-start: 0; border-top: 1px solid var(--line); }
@@ -191,7 +203,7 @@ footer { margin-top: 64px; background: #fff; border-top: 1px solid var(--line); 
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .deal, .dest { transition: none; }
+  .deal, .dest, .tour { transition: none; }
 }
 </style>
 </head>
@@ -208,6 +220,7 @@ footer { margin-top: 64px; background: #fff; border-top: 1px solid var(--line); 
       <div class="menu">
         <a href="/app/">طيران</a>
         <a href="/app/?service=hotels">فنادق</a>
+        <a href="/app/?service=tours">كروبات</a>
         <a href="/app/?service=esim">eSIM</a>
         <a href="/app/?service=visa">فيزا</a>
         <a href="#deals">العروض</a>
@@ -220,7 +233,7 @@ footer { margin-top: 64px; background: #fff; border-top: 1px solid var(--line); 
     </nav>
     <div class="hero-copy">
       <h1>عالمك، <em>بوابتك</em> للسفر</h1>
-      <p>طيران، فنادق، فيزا وشرائح eSIM. ابحث وقارن واحجز من مكان واحد.</p>
+      <p>طيران، فنادق، كروبات سياحية، فيزا وشرائح eSIM. ابحث وقارن واحجز من مكان واحد.</p>
     </div>
   </div>
 </header>
@@ -291,6 +304,16 @@ footer { margin-top: 64px; background: #fff; border-top: 1px solid var(--line); 
     </div>
   </section>
 
+  <section id="tours" hidden>
+    <div class="wrap">
+      <div class="head">
+        <div><h2>كروبات ورحلات سياحية</h2><p>برنامج كامل يوماً بيوم: الفندق والتنقلات والجولات بسعر واحد للشخص.</p></div>
+        <a class="more" href="/app/?service=tours">كل الرحلات ←</a>
+      </div>
+      <div class="tours" id="tour-grid"></div>
+    </div>
+  </section>
+
   <section id="deals">
     <div class="wrap">
       <div class="head">
@@ -318,7 +341,7 @@ footer { margin-top: 64px; background: #fff; border-top: 1px solid var(--line); 
       <div class="why">
         <div>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-          <h3>أربع خدمات في مكان واحد</h3><p>الطيران والفنادق والفيزا و eSIM بصفحة دفع واحدة.</p>
+          <h3>خمس خدمات في مكان واحد</h3><p>الطيران والفنادق والكروبات والفيزا و eSIM بصفحة دفع واحدة.</p>
         </div>
         <div>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/></svg>
@@ -353,7 +376,7 @@ footer { margin-top: 64px; background: #fff; border-top: 1px solid var(--line); 
             </a>
             <a class="btn btn-line" href="/app/">افتح نسخة الويب</a>
           </div>
-          <small>ملف APK بحجم 19 م.ب، لأندرويد 7 فما فوق. قد يطلب هاتفك السماح بالتثبيت من هذا المصدر.</small>
+          <small>ملف APK بحجم 20 م.ب، لأندرويد 7 فما فوق. قد يطلب هاتفك السماح بالتثبيت من هذا المصدر.</small>
         </div>
         <div class="shot"><img src="/lp/home.jpg" alt="الشاشة الرئيسية لتطبيق بوابة الرحلة" width="585" height="1266" loading="lazy"></div>
       </div>
@@ -372,6 +395,7 @@ footer { margin-top: 64px; background: #fff; border-top: 1px solid var(--line); 
         <h3>الخدمات</h3>
         <a href="/app/">حجز الطيران</a>
         <a href="/app/?service=hotels">حجز الفنادق</a>
+        <a href="/app/?service=tours">كروبات ورحلات سياحية</a>
         <a href="/app/?service=esim">شرائح eSIM</a>
         <a href="/app/?service=visa">الفيزا</a>
       </div>
@@ -489,6 +513,30 @@ footer { margin-top: 64px; background: #fff; border-top: 1px solid var(--line); 
     origins.appendChild(b);
   });
   showRoutes('BGW');
+
+  // Tours from the server; the section stays hidden when there are none.
+  function el(tag, text, cls) { var e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+  fetch('/api/tours').then(function (r) { return r.json(); }).then(function (r) {
+    var grid = document.getElementById('tour-grid');
+    (r.tours || []).slice(0, 8).forEach(function (x) {
+      var a = el('a', '', 'tour'), pic = el('div', '', 'pic'), body = el('div', '', 'body');
+      a.href = '/app/?service=tours&tour=' + encodeURIComponent(x.id);
+      if (x.photos[0]) {
+        var img = el('img');
+        img.src = x.photos[0].src; img.alt = x.title; img.loading = 'lazy';
+        img.onerror = function () { img.remove(); };
+        pic.appendChild(img);
+      }
+      pic.appendChild(el('span', x.kind === 'group' ? 'كروب' : 'رحلة خاصة', x.kind));
+      var next = x.departures.filter(function (d) { return d.left > 0; })[0];
+      body.appendChild(el('b', x.title));
+      body.appendChild(el('small', x.days + (x.days > 10 ? ' يوماً' : ' أيام') + ' · من ' + x.from));
+      body.appendChild(el('small', x.kind !== 'group' ? 'بالتاريخ الذي تختاره' : next ? 'أقرب موعد ' + next.date.split('-').reverse().map(Number).join('/') : 'المواعيد القادمة قريباً'));
+      body.appendChild(el('em', x.price.toLocaleString('en-US') + ' د.ع للشخص'));
+      a.appendChild(pic); a.appendChild(body); grid.appendChild(a);
+    });
+    document.getElementById('tours').hidden = !grid.children.length;
+  }).catch(function () {});
 
   // Hotel destinations
   var dests = document.getElementById('dest-grid');

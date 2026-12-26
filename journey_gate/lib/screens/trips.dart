@@ -16,7 +16,7 @@ class TripsTab extends StatefulWidget {
 
 class _TripsTabState extends State<TripsTab> {
   int type = 0, bucket = 0;
-  static const _types = ['flight', 'hotel', 'visa', 'esim'];
+  static const _types = ['flight', 'hotel', 'visa', 'esim', 'tour'];
   static const _buckets = ['active', 'past', 'canceled'];
 
   @override
@@ -43,6 +43,7 @@ class _TripsTabState extends State<TripsTab> {
       (Icons.hotel_rounded, t('فنادق', 'Hotels')),
       (Icons.badge_rounded, t('فيزا', 'Visa')),
       (Icons.sim_card_rounded, 'eSIM'),
+      (Icons.tour_rounded, t('كروبات', 'Tours')),
     ];
     final buckets = [
       t('نشطة', 'Active'),

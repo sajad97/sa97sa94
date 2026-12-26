@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../data/tours.dart';
 import 'app.dart';
 
 /// The answer to a call: [data] on success, otherwise [status] (0 when the
@@ -50,6 +51,13 @@ class Api {
       (await call(path, body: body, method: 'POST')).data;
 
   static Future<Map<String, dynamic>?> config() async => (await call('/config')).data;
+
+  /// The tours on offer; null when the server is unreachable.
+  static Future<List<Tour>?> tours() async {
+    final list = (await call('/tours')).data?['tours'];
+    if (list is! List) return null;
+    return [for (final x in list) Tour(Map<String, dynamic>.from(x))];
+  }
 
   /// Discount percent for [code]; null when the server is unreachable.
   static Future<int?> discount(String code) async =>
