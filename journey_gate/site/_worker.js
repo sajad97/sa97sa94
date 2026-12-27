@@ -492,6 +492,21 @@ var PHOTOS = {
       "src": "/tours/cappadocia-1.jpg",
       "credit": "Unsplash",
       "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/cappadocia-2.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/cappadocia-3.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/cappadocia-4.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
     }
   ],
   "georgia": [
@@ -572,6 +587,31 @@ var PHOTOS = {
   "paris": [
     {
       "src": "/tours/paris-1.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/paris-2.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/paris-3.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/paris-4.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/paris-5.jpg",
+      "credit": "Unsplash",
+      "link": "https://unsplash.com/license"
+    },
+    {
+      "src": "/tours/paris-6.jpg",
       "credit": "Unsplash",
       "link": "https://unsplash.com/license"
     }
