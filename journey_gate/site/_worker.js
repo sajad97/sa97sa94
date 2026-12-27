@@ -37,7 +37,17 @@ var TABLES = [
   `CREATE TABLE IF NOT EXISTS tours (
     id TEXT PRIMARY KEY, data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
     sort INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
-  "CREATE TABLE IF NOT EXISTS tour_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, created_at TEXT NOT NULL)"
+  "CREATE TABLE IF NOT EXISTS tour_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, created_at TEXT NOT NULL)",
+  // Companies the agency buys from, and their account movements: suppliers.js.
+  `CREATE TABLE IF NOT EXISTS suppliers (
+    id TEXT PRIMARY KEY, data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS supplier_moves (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, supplier_id TEXT NOT NULL, booking_id TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL, amount INTEGER NOT NULL, currency TEXT NOT NULL, iqd INTEGER NOT NULL,
+    ref TEXT NOT NULL, note TEXT NOT NULL, day TEXT NOT NULL, staff_name TEXT NOT NULL, at TEXT NOT NULL)`,
+  "CREATE INDEX IF NOT EXISTS supplier_moves_supplier ON supplier_moves (supplier_id)",
+  "CREATE INDEX IF NOT EXISTS supplier_moves_booking ON supplier_moves (booking_id)"
 ];
 var COLUMNS = [
   "ALTER TABLE bookings ADD COLUMN customer_phone TEXT NOT NULL DEFAULT ''",
@@ -123,13 +133,26 @@ var bookingOut = (r, withKey = false) => ({
 
 // src/flights.js
 var DUFFEL_API = (env) => env.DUFFEL_API || "https://api.duffel.com";
+var duffelKey = (env, settings) => env.DUFFEL_TOKEN || settings.keys?.duffel || "";
+async function checkDuffel(env, key) {
+  try {
+    const r = await fetch(`${DUFFEL_API(env)}/air/airlines?limit=1`, {
+      headers: { Authorization: `Bearer ${key}`, "Duffel-Version": "v2", Accept: "application/json" },
+      signal: AbortSignal.timeout(15e3)
+    });
+    if (r.ok) return "";
+    return r.status === 401 || r.status === 403 ? "duffel refused the key" : "duffel is not reachable";
+  } catch {
+    return "duffel is not reachable";
+  }
+}
 var CABINS = ["economy", "business", "first"];
 function isoMinutes(s) {
   const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/.exec(String(s || ""));
   return m ? +(m[1] || 0) * 1440 + +(m[2] || 0) * 60 + +(m[3] || 0) : 0;
 }
 var minutesBetween = (a, b) => Math.round((Date.parse(b + "Z") - Date.parse(a + "Z")) / 6e4);
-function mapOffer(o, settings) {
+function mapOffer(o, settings, rules = {}) {
   const slice = o.slices?.[0];
   const segs = slice?.segments || [];
   if (!segs.length) return null;
@@ -137,9 +160,12 @@ function mapOffer(o, settings) {
   if (!rate) return null;
   const first = segs[0], last = segs[segs.length - 1];
   const carrier = first.marketing_carrier || o.owner || {};
+  const rule = rules[carrier.iata_code] || {};
+  if (rule.hidden) return null;
+  const markup = rule.markup ?? (Number(settings.markup) || 0);
   const layover = segs.slice(1).reduce((s, g, i) => s + minutesBetween(segs[i].arriving_at, g.departing_at), 0);
   const bags = (first.passengers?.[0]?.baggages || []).filter((b) => b.type === "checked").reduce((s, b) => s + (b.quantity || 0), 0);
-  const iqd = Number(o.total_amount) * rate * (1 + (Number(settings.markup) || 0) / 100);
+  const iqd = Number(o.total_amount) * rate * (1 + markup / 100);
   return {
     offer: o.id,
     expires: o.expires_at || null,
@@ -160,7 +186,7 @@ function mapOffer(o, settings) {
     refundable: !!o.conditions?.refund_before_departure?.allowed
   };
 }
-async function searchFlights(env, settings, q) {
+async function searchFlights(env, settings, q, rules) {
   const passengers = [
     ...Array(q.adults).fill({ type: "adult" }),
     ...Array(q.children).fill({ age: 8 }),
@@ -169,7 +195,7 @@ async function searchFlights(env, settings, q) {
   const r = await fetch(`${DUFFEL_API(env)}/air/offer_requests?return_offers=true&supplier_timeout=15000`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${env.DUFFEL_TOKEN}`,
+      Authorization: `Bearer ${duffelKey(env, settings)}`,
       "Duffel-Version": "v2",
       "Content-Type": "application/json",
       Accept: "application/json"
@@ -185,7 +211,7 @@ async function searchFlights(env, settings, q) {
   });
   if (!r.ok) throw new Error(`duffel ${r.status}: ${(await r.text()).slice(0, 300)}`);
   const offers = (await r.json()).data?.offers || [];
-  return offers.map((o) => mapOffer(o, settings)).filter(Boolean).sort((a, b) => a.total - b.total).slice(0, 40);
+  return offers.map((o) => mapOffer(o, settings, rules)).filter(Boolean).sort((a, b) => a.total - b.total).slice(0, 40);
 }
 
 // src/util.js
@@ -361,6 +387,247 @@ async function notifyCustomer(env, db, settings, booking, kind) {
   } catch (e) {
     console.error("whatsapp update", e);
   }
+}
+
+// src/suppliers.js
+var KINDS = ["airline", "agency", "hotel", "other"];
+var LINKS = ["portal", "duffel", "gds", "contact"];
+var SIGN = { __proto__: null, deposit: 1, refund: 1, commission: 1, ticket: -1, fee: -1 };
+var MOVE_AR = { deposit: "\u0625\u064A\u062F\u0627\u0639", refund: "\u0627\u0633\u062A\u0631\u062C\u0627\u0639", commission: "\u0639\u0645\u0648\u0644\u0629", ticket: "\u0634\u0631\u0627\u0621", fee: "\u0631\u0633\u0648\u0645" };
+var signed = `CASE WHEN kind IN ('deposit', 'refund', 'commission') THEN 1 ELSE -1 END`;
+var isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "") && !isNaN(Date.parse(s));
+var today = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
+var cents = (v, max = 1e10) => {
+  const n = Number(v);
+  return n >= 0 && n <= max ? Math.round(n * 100) : null;
+};
+function clean(b, settings) {
+  const s = {
+    kind: KINDS.includes(b.kind) ? b.kind : "airline",
+    name: str(b.name, 80),
+    name_en: str(b.name_en, 80),
+    code: str(b.code, 2).toUpperCase(),
+    link: LINKS.includes(b.link) ? b.link : "portal",
+    portal: str(b.portal, 300),
+    account: str(b.account, 80),
+    agency_no: str(b.agency_no, 40),
+    contact: str(b.contact, 80),
+    phone: str(b.phone, 30),
+    email: str(b.email, 100),
+    note: str(b.note, 1e3),
+    currency: str(b.currency, 3).toUpperCase() || "USD",
+    credit: cents(b.credit || 0),
+    alert: cents(b.alert || 0),
+    // Live search only: hide this airline, or give it its own profit margin.
+    hidden: b.hidden === true,
+    markup: b.markup === null || b.markup === void 0 || b.markup === "" ? null : Number(b.markup)
+  };
+  if (!s.name) return { error: "company name is required" };
+  if (s.kind === "airline" && !/^[A-Z0-9]{2}$/.test(s.code)) return { error: "invalid airline code" };
+  if (s.kind !== "airline") {
+    s.code = "";
+    s.hidden = false;
+    s.markup = null;
+  }
+  if (s.portal && !/^https?:\/\/[^\s"'<>]+$/i.test(s.portal)) return { error: "invalid portal link" };
+  if (s.currency !== "IQD" && !settings.fx[s.currency]) return { error: "currency has no rate" };
+  if (s.credit === null || s.alert === null) return { error: "invalid amount" };
+  if (s.markup !== null && !(s.markup >= 0 && s.markup <= 50)) return { error: "invalid markup" };
+  return { s };
+}
+async function airlineRules(db) {
+  const { results } = await db.prepare("SELECT data FROM suppliers WHERE active = 1").all();
+  const rules = {};
+  for (const r of results) {
+    const s = JSON.parse(r.data);
+    if (s.kind === "airline" && (s.hidden || s.markup !== null)) rules[s.code] = { hidden: s.hidden, markup: s.markup };
+  }
+  return rules;
+}
+var balanceOf = async (db, id) => (await db.prepare(`SELECT COALESCE(SUM(amount * ${signed}), 0) AS n FROM supplier_moves WHERE supplier_id = ?`).bind(id).first()).n;
+var isLow = (s, balance) => balance + s.credit < s.alert || balance + s.credit < 0;
+var moveOut = (m) => ({
+  id: m.id,
+  supplier_id: m.supplier_id,
+  booking_id: m.booking_id,
+  kind: m.kind,
+  sign: SIGN[m.kind],
+  amount: m.amount / 100,
+  currency: m.currency,
+  iqd: m.iqd,
+  ref: m.ref,
+  note: m.note,
+  day: m.day,
+  by: m.staff_name
+});
+async function addMove(env, db, me, log2, row, b, bookingId = "") {
+  const s = JSON.parse(row.data);
+  const amount = cents(b.amount);
+  if (!amount) return fail(400, "invalid amount");
+  if (!SIGN[b.kind]) return fail(400, "invalid movement");
+  const settings = await getSettings(db);
+  const rate = s.currency === "IQD" ? 1 : settings.fx[s.currency];
+  if (!rate) return fail(400, "currency has no rate");
+  const before = await balanceOf(db, row.id);
+  const after = before + amount * SIGN[b.kind];
+  await db.prepare(`INSERT INTO supplier_moves (supplier_id, booking_id, kind, amount, currency, iqd, ref, note, day, staff_name, at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
+    row.id,
+    bookingId,
+    b.kind,
+    amount,
+    s.currency,
+    Math.round(amount / 100 * rate),
+    str(b.ref, 60),
+    str(b.note, 300),
+    isDay(b.day) ? b.day : today(),
+    me.name,
+    now()
+  ).run();
+  await log2(db, me, "supplier_move", bookingId || s.name, `${MOVE_AR[b.kind]} ${amount / 100} ${s.currency}${bookingId ? ` \xB7 ${s.name}` : ""}`);
+  if (isLow(s, after) && !isLow(s, before)) {
+    await telegram(env, settings, `\u26A0\uFE0F \u0631\u0635\u064A\u062F ${s.name} \u0645\u0646\u062E\u0641\u0636: ${after / 100} ${s.currency}`).catch(() => {
+    });
+  }
+  return null;
+}
+async function bookingCosts(db, booking, owner) {
+  const { results } = await db.prepare(`SELECT m.*, json_extract(s.data, '$.name') AS supplier FROM supplier_moves m
+      LEFT JOIN suppliers s ON s.id = m.supplier_id WHERE m.booking_id = ? ORDER BY m.id`).bind(booking.id).all();
+  const cost = -results.reduce((n, m) => n + m.iqd * SIGN[m.kind], 0);
+  const sold = booking.status === "canceled" ? 0 : booking.amount;
+  return {
+    moves: results.map((m) => ({ ...moveOut(m), supplier: m.supplier || "" })),
+    ...owner ? { cost, profit: results.length ? sold - cost : null } : {}
+  };
+}
+async function adminSuppliers(request, env, path, body, me, log2) {
+  const db = env.DB, method = request.method, owner = me.role === "owner";
+  const bm = path.match(/^\/bookings\/(JG[A-Z0-9]{6})\/costs$/);
+  if (bm) {
+    const booking = await db.prepare("SELECT id, amount, status FROM bookings WHERE id = ?").bind(bm[1]).first();
+    if (!booking) return fail(404, "not found");
+    if (method === "POST") {
+      if (!["ticket", "fee", "refund"].includes(body.kind)) return fail(400, "invalid movement");
+      const row = await db.prepare("SELECT * FROM suppliers WHERE id = ? AND active = 1").bind(str(body.supplier, 40)).first();
+      if (!row) return fail(400, "choose the company");
+      const bad = await addMove(env, db, me, log2, row, body, booking.id);
+      if (bad) return bad;
+    } else if (method !== "GET") return null;
+    return json(await bookingCosts(db, booking, owner));
+  }
+  if (path === "/suppliers" && method === "GET") {
+    const { results } = await db.prepare("SELECT * FROM suppliers ORDER BY active DESC, created_at").all();
+    if (!owner) {
+      return json({ suppliers: results.filter((r) => r.active).map((r) => {
+        const s = JSON.parse(r.data);
+        return { id: r.id, name: s.name, code: s.code, currency: s.currency, portal: s.portal };
+      }) });
+    }
+    const settings = await getSettings(db);
+    const month = today().slice(0, 7);
+    const [sums, profit] = await Promise.all([
+      db.prepare(`SELECT supplier_id, SUM(amount * ${signed}) AS balance, COUNT(*) AS moves,
+          SUM(CASE WHEN kind = 'ticket' AND substr(day, 1, 7) = ? THEN amount ELSE 0 END) AS month
+        FROM supplier_moves GROUP BY supplier_id`).bind(month).all(),
+      // Bookings made this month whose cost is recorded.
+      db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM((CASE WHEN b.status = 'canceled' THEN 0 ELSE b.amount END) + c.net), 0) AS profit
+        FROM (SELECT booking_id, SUM(iqd * ${signed}) AS net FROM supplier_moves WHERE booking_id != '' GROUP BY booking_id) c
+        JOIN bookings b ON b.id = c.booking_id
+        WHERE substr(datetime(b.created_at, '+3 hours'), 1, 7) = ?`).bind(month).first()
+    ]);
+    const by = Object.fromEntries(sums.results.map((r) => [r.supplier_id, r]));
+    const key = duffelKey(env, settings);
+    return json({
+      suppliers: results.map((r) => {
+        const s = JSON.parse(r.data), t = by[r.id] || { balance: 0, moves: 0, month: 0 };
+        return {
+          ...s,
+          id: r.id,
+          active: !!r.active,
+          credit: s.credit / 100,
+          alert: s.alert / 100,
+          balance: t.balance / 100,
+          month: t.month / 100,
+          moves: t.moves,
+          low: !!r.active && t.moves > 0 && isLow(s, t.balance)
+        };
+      }),
+      fx: settings.fx,
+      profit: profit.profit,
+      profit_count: profit.n,
+      duffel: { set: !!key, saved: !!settings.keys.duffel && !env.DUFFEL_TOKEN, test: key.startsWith("duffel_test_"), live: settings.price_source === "live" }
+    });
+  }
+  if (path !== "/duffel" && !path.startsWith("/duffel/") && path !== "/suppliers" && !path.startsWith("/suppliers/")) return null;
+  if (!owner) return fail(403, "owners only");
+  if (path === "/duffel" && method === "PUT") {
+    const key = str(body.key, 300);
+    if (!/^duffel_(test|live)_[A-Za-z0-9_-]{10,}$/.test(key)) return fail(400, "invalid duffel key");
+    const error = await checkDuffel(env, key);
+    if (error) return fail(400, error);
+    await saveKey(db, "duffel", key);
+    await log2(db, me, "settings", "settings", "\u0645\u0641\u062A\u0627\u062D Duffel");
+    return json({ ok: true, test: key.startsWith("duffel_test_") });
+  }
+  if (path === "/duffel" && method === "DELETE") {
+    await saveKey(db, "duffel", "");
+    await log2(db, me, "settings", "settings", "\u062D\u0630\u0641 \u0645\u0641\u062A\u0627\u062D Duffel");
+    return json({ ok: true });
+  }
+  if (path === "/duffel/test" && method === "POST") {
+    const key = duffelKey(env, await getSettings(db));
+    const error = key ? await checkDuffel(env, key) : "duffel key is not set";
+    return error ? fail(400, error) : json({ ok: true });
+  }
+  const mm = path.match(/^\/suppliers\/([a-z0-9]{3,40})\/moves(?:\/(\d+))?$/);
+  if (mm) {
+    const row = await db.prepare("SELECT * FROM suppliers WHERE id = ?").bind(mm[1]).first();
+    if (!row) return fail(404, "not found");
+    if (mm[2] && method === "DELETE") {
+      const m2 = await db.prepare("SELECT * FROM supplier_moves WHERE id = ? AND supplier_id = ?").bind(+mm[2], row.id).first();
+      if (!m2) return fail(404, "not found");
+      await db.prepare("DELETE FROM supplier_moves WHERE id = ?").bind(m2.id).run();
+      await log2(db, me, "supplier_move_delete", m2.booking_id || JSON.parse(row.data).name, `${MOVE_AR[m2.kind]} ${m2.amount / 100} ${m2.currency} \xB7 ${m2.day}`);
+    } else if (!mm[2] && method === "POST") {
+      const bad = await addMove(env, db, me, log2, row, body);
+      if (bad) return bad;
+    } else if (method !== "GET") return null;
+    const { results } = await db.prepare("SELECT * FROM supplier_moves WHERE supplier_id = ? ORDER BY day DESC, id DESC LIMIT 1000").bind(row.id).all();
+    return json({ moves: results.map(moveOut), balance: await balanceOf(db, row.id) / 100 });
+  }
+  const m = path.match(/^\/suppliers(?:\/([a-z0-9]{3,40}))?$/);
+  if (!m) return null;
+  const old = m[1] ? await db.prepare("SELECT * FROM suppliers WHERE id = ?").bind(m[1]).first() : null;
+  if (m[1] && !old) return fail(404, "not found");
+  const used = old ? (await db.prepare("SELECT COUNT(*) AS n FROM supplier_moves WHERE supplier_id = ?").bind(old.id).first()).n : 0;
+  if (old && method === "PATCH") {
+    const active = body.active === true ? 1 : 0;
+    await db.prepare("UPDATE suppliers SET active = ?, updated_at = ? WHERE id = ?").bind(active, now(), old.id).run();
+    await log2(db, me, "supplier", JSON.parse(old.data).name, active ? "\u062A\u0641\u0639\u064A\u0644" : "\u0625\u064A\u0642\u0627\u0641");
+    return json({ ok: true });
+  }
+  if (old && method === "DELETE") {
+    if (used) return fail(409, "company has movements");
+    await db.prepare("DELETE FROM suppliers WHERE id = ?").bind(old.id).run();
+    await log2(db, me, "supplier_delete", JSON.parse(old.data).name);
+    return json({ ok: true });
+  }
+  if (old && method === "PUT" || !old && method === "POST") {
+    const { s, error } = clean(body, await getSettings(db));
+    if (error) return fail(400, error);
+    if (used && s.currency !== JSON.parse(old.data).currency) return fail(409, "currency is in use");
+    if (s.kind === "airline") {
+      const twin = await db.prepare(`SELECT id FROM suppliers WHERE id != ? AND json_extract(data, '$.kind') = 'airline' AND json_extract(data, '$.code') = ?`).bind(old?.id || "", s.code).first();
+      if (twin) return fail(409, "airline already added");
+    }
+    const t = now(), id = old?.id || `s${randomHex(6)}`;
+    if (old) await db.prepare("UPDATE suppliers SET data = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(s), t, id).run();
+    else await db.prepare("INSERT INTO suppliers (id, data, active, created_at, updated_at) VALUES (?, ?, 1, ?, ?)").bind(id, JSON.stringify(s), t, t).run();
+    await log2(db, me, old ? "supplier" : "supplier_add", s.name);
+    return json({ ok: true, id });
+  }
+  return null;
 }
 
 // src/support.js
@@ -843,7 +1110,7 @@ var SAMPLE_TOURS = [
 // src/tours.js
 var MAX_PHOTO = 900 * 1024;
 var DAY = 864e5;
-var KINDS = ["group", "trip"];
+var KINDS2 = ["group", "trip"];
 var localDay = (plus = 0) => new Date(Date.now() + 3 * 36e5 + plus * DAY).toISOString().slice(0, 10);
 var seeded = false;
 async function seed(db) {
@@ -927,10 +1194,10 @@ async function publicTours(db, path) {
 var list = (v, n, max) => Array.isArray(v) ? v.map((x) => str(x, max)).filter(Boolean).slice(0, n) : [];
 var int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max ? v : null;
 var PHOTO = /^\/(api\/tours\/photo\/[a-f0-9]{24}|tours\/[a-z0-9-]+\.jpg)$/;
-function clean(b) {
+function clean2(b) {
   const days = int(b.days, 1, 60), price = int(b.price, 1e3, 1e8);
   const t = {
-    kind: KINDS.includes(b.kind) ? b.kind : "group",
+    kind: KINDS2.includes(b.kind) ? b.kind : "group",
     title: str(b.title, 120),
     title_en: str(b.title_en, 120),
     place: str(b.place, 80),
@@ -1021,7 +1288,7 @@ async function adminTours(request, db, path, body, me, log2) {
     return json({ ok: true });
   }
   if (old && method === "PUT" || !m[1] && method === "POST") {
-    const { tour, error } = clean(body);
+    const { tour, error } = clean2(body);
     if (error) return fail(400, error);
     const t = now(), id = old?.id || `t${randomHex(6)}`;
     if (old) {
@@ -1110,7 +1377,7 @@ async function customerApi(request, env, ctx, path, url) {
       whatsapp: s.whatsapp,
       phone: s.phone,
       email: s.email,
-      live_prices: s.price_source === "live" && !!env.DUFFEL_TOKEN,
+      live_prices: s.price_source === "live" && !!duffelKey(env, s),
       login: whatsappReady(env, s) || env.OTP_DEMO === "1"
     });
   }
@@ -1122,7 +1389,7 @@ async function customerApi(request, env, ctx, path, url) {
   }
   if (path === "/flights" && method === "GET") {
     const s = await getSettings(db);
-    if (s.price_source !== "live" || !env.DUFFEL_TOKEN) return json({ source: "mock" });
+    if (s.price_source !== "live" || !duffelKey(env, s)) return json({ source: "mock" });
     const p2 = url.searchParams;
     const q = {
       from: str(p2.get("from"), 3).toUpperCase(),
@@ -1142,7 +1409,7 @@ async function customerApi(request, env, ctx, path, url) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
     try {
-      const res = json({ source: "live", flights: await searchFlights(env, s, q) });
+      const res = json({ source: "live", flights: await searchFlights(env, s, q, await airlineRules(db)) });
       res.headers.set("Cache-Control", "max-age=300");
       ctx.waitUntil(cache.put(cacheKey, res.clone()));
       res.headers.set("Cache-Control", "no-store");
@@ -1345,7 +1612,7 @@ ${row.name} \xB7 ${row.phone}`)));
 // src/reports.js
 var DAY3 = `substr(datetime(created_at, '+3 hours'), 1, 10)`;
 var PAID = `status IN ('confirmed', 'issued')`;
-var isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
+var isDay2 = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
 function shift(day, days) {
   const d = /* @__PURE__ */ new Date(day + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + days);
@@ -1368,9 +1635,9 @@ async function grouped(db, field, from, to, limit = 50) {
 }
 async function reports(db, url) {
   const p2 = url.searchParams;
-  const today = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
-  const to = isDay(p2.get("to")) ? p2.get("to") : today;
-  const from = isDay(p2.get("from")) ? p2.get("from") : shift(to, -29);
+  const today2 = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
+  const to = isDay2(p2.get("to")) ? p2.get("to") : today2;
+  const from = isDay2(p2.get("from")) ? p2.get("from") : shift(to, -29);
   if (from > to) return fail(400, "invalid period");
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
   if (days > 731) return fail(400, "period too long");
@@ -1499,6 +1766,10 @@ async function adminApi(request, env, ctx, path, url) {
     const r = await adminSupport(request, env, path, url, body, me, log);
     if (r) return r;
   }
+  {
+    const r = await adminSuppliers(request, env, path, body, me, log);
+    if (r) return r;
+  }
   if (path === "/tours" || path.startsWith("/tours/")) {
     const r = await adminTours(request, db, path, body, me, log);
     if (r) return r;
@@ -1612,7 +1883,7 @@ async function adminApi(request, env, ctx, path, url) {
       ...s,
       // Which secrets are set on the server; their values are never sent.
       secrets: {
-        duffel: !!env.DUFFEL_TOKEN,
+        duffel: !!duffelKey(env, s),
         telegram: !!env.TELEGRAM_BOT_TOKEN,
         whatsapp: !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID),
         msg91: !!(env.MSG91_AUTH_KEY || s.keys.msg91),

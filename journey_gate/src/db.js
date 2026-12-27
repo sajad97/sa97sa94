@@ -40,6 +40,16 @@ const TABLES = [
     id TEXT PRIMARY KEY, data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
     sort INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   'CREATE TABLE IF NOT EXISTS tour_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, created_at TEXT NOT NULL)',
+  // Companies the agency buys from, and their account movements: suppliers.js.
+  `CREATE TABLE IF NOT EXISTS suppliers (
+    id TEXT PRIMARY KEY, data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS supplier_moves (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, supplier_id TEXT NOT NULL, booking_id TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL, amount INTEGER NOT NULL, currency TEXT NOT NULL, iqd INTEGER NOT NULL,
+    ref TEXT NOT NULL, note TEXT NOT NULL, day TEXT NOT NULL, staff_name TEXT NOT NULL, at TEXT NOT NULL)`,
+  'CREATE INDEX IF NOT EXISTS supplier_moves_supplier ON supplier_moves (supplier_id)',
+  'CREATE INDEX IF NOT EXISTS supplier_moves_booking ON supplier_moves (booking_id)',
 ];
 
 // Columns added after the first release.

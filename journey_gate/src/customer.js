@@ -2,7 +2,8 @@
 // with a phone number and a one-time code.
 
 import { prepare, getSettings, bookingOut } from './db.js';
-import { searchFlights } from './flights.js';
+import { searchFlights, duffelKey } from './flights.js';
+import { airlineRules } from './suppliers.js';
 import { sendOtp, whatsappReady, telegram, newBookingText } from './notify.js';
 import { json, fail, str, now, randomHex, sha256, otpCode, sameSecret, normPhone, allow, bearer } from './util.js';
 import { customerSupport } from './support.js';
@@ -82,7 +83,7 @@ export async function customerApi(request, env, ctx, path, url) {
     const s = await getSettings(db);
     return json({
       whatsapp: s.whatsapp, phone: s.phone, email: s.email,
-      live_prices: s.price_source === 'live' && !!env.DUFFEL_TOKEN,
+      live_prices: s.price_source === 'live' && !!duffelKey(env, s),
       login: whatsappReady(env, s) || env.OTP_DEMO === '1',
     });
   }
@@ -97,7 +98,7 @@ export async function customerApi(request, env, ctx, path, url) {
 
   if (path === '/flights' && method === 'GET') {
     const s = await getSettings(db);
-    if (s.price_source !== 'live' || !env.DUFFEL_TOKEN) return json({ source: 'mock' });
+    if (s.price_source !== 'live' || !duffelKey(env, s)) return json({ source: 'mock' });
     const p = url.searchParams;
     const q = {
       from: str(p.get('from'), 3).toUpperCase(), to: str(p.get('to'), 3).toUpperCase(),
@@ -116,7 +117,7 @@ export async function customerApi(request, env, ctx, path, url) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
     try {
-      const res = json({ source: 'live', flights: await searchFlights(env, s, q) });
+      const res = json({ source: 'live', flights: await searchFlights(env, s, q, await airlineRules(db)) });
       res.headers.set('Cache-Control', 'max-age=300');
       ctx.waitUntil(cache.put(cacheKey, res.clone()));
       res.headers.set('Cache-Control', 'no-store');

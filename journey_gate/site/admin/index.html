@@ -210,6 +210,16 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
 .drawer details[open] summary { margin-bottom: 10px; }
 .drawer h4 { margin: 18px 0 8px; font-size: 15.5px; }
 .hint { color: var(--muted); font-size: 12.5px; }
+.suphead { display: flex; gap: 12px; align-items: center; }
+.suphead .code { width: 46px; height: 46px; border-radius: 13px; background: var(--blue-soft); color: var(--navy); font-weight: 800; display: grid; place-items: center; flex: none; }
+.tour .actions a { text-decoration: none; }
+.stats.two { grid-template-columns: 1fr 1fr; }
+.stats.two b { font-size: 21px; }
+.stat b span { font: inherit; color: inherit; }
+.moves > div { display: grid; grid-template-columns: 78px 1fr auto auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.guide { margin: 6px 0; padding-inline-start: 0; font-size: 14px; } .guide p { margin: 0 0 8px; }
+ol.guide { padding-inline-start: 20px; } ol.guide li { margin-bottom: 5px; }
+.warn { background: var(--red-soft); color: var(--red); border-radius: 12px; padding: 10px 14px; font-weight: 700; font-size: 13.5px; }
 .toursbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .toursbar p { margin: 0; flex: 1; color: var(--muted); font-size: 14px; }
 
@@ -229,8 +239,8 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
   .msgs { min-height: 360px; }
   .stats { grid-template-columns: 1fr 1fr; }
   .settings { grid-template-columns: 1fr; }
-  nav { margin-inline-start: 0; order: 3; width: 100%; }
-  nav button { flex: 1; }
+  nav { margin-inline-start: 0; order: 3; width: 100%; overflow-x: auto; }
+  nav button { flex: 1 0 auto; }
 }
 </style>
 </head>
@@ -255,6 +265,7 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
       <nav>
         <button data-view="bookings" class="on">الحجوزات</button>
         <button data-view="tours">الكروبات</button>
+        <button data-view="suppliers" data-owner>الشركات</button>
         <button data-view="support">الدعم<span class="count" id="supCount" hidden></span></button>
         <button data-view="reports" data-owner>التقارير</button>
         <button data-view="staff" data-owner>الموظفون</button>
@@ -304,6 +315,39 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
       <div class="toursbar"><p id="toursInfo"></p><button class="btn" id="tourNew" data-owner>+ إضافة كروب أو رحلة</button></div>
       <div class="tours" id="tours"></div>
       <div class="card empty" id="toursEmpty" hidden><b>لا توجد رحلات بعد</b>أضف أول كروب ليظهر في التطبيق والموقع.</div>
+    </section>
+
+    <section id="view-suppliers" hidden>
+      <div class="stats">
+        <div class="stat"><span>شركات فعّالة</span><b class="num" id="sp-count">0</b></div>
+        <div class="stat hot"><span>رصيدك عند الشركات</span><b id="sp-total" style="font-size:20px">0</b></div>
+        <div class="stat"><span>أرصدة منخفضة</span><b class="num" id="sp-low">0</b></div>
+        <div class="stat"><span>ربح حجوزات هذا الشهر د.ع</span><b class="num" id="sp-profit">0</b><small class="hint" id="sp-profit-n"></small></div>
+      </div>
+      <div class="toursbar"><p>شركات الطيران والوكلاء الذين تشتري منهم، وحساب كل واحد.</p><button class="btn" id="supNew">+ إضافة شركة</button></div>
+      <div class="tours" id="suppliers"></div>
+      <div class="card empty" id="suppliersEmpty" hidden><b>لا توجد شركات بعد</b>أضف أول شركة طيران تتعامل معها.</div>
+      <div class="settings" style="margin-top:18px">
+        <div class="card panel">
+          <h3>الربط المباشر (Duffel)</h3>
+          <p>مفتاح واحد يجلب للتطبيق رحلات وأسعاراً حقيقية من عدة شركات. الإصدار يبقى بيدك من لوحة Duffel.</p>
+          <div id="dfState"></div>
+          <div class="field" style="margin-top:10px"><label for="dfKey">مفتاح Duffel (Access token)</label><input id="dfKey" class="num" type="password" autocomplete="off" spellcheck="false" placeholder="duffel_live_…"></div>
+          <div class="actions"><button class="btn small" id="dfSave">فحص وحفظ</button><button class="btn ghost small" id="dfTest" hidden>تجربة الربط</button><button class="btn ghost small" id="dfClear" hidden>حذف المفتاح</button></div>
+          <p class="hint" style="margin-top:10px">بعد حفظ المفتاح، فعّل «حقيقية» من الإعدادات ← أسعار الطيران، وتأكد من سعر الدولار ونسبة الربح.</p>
+        </div>
+        <div class="card panel">
+          <h3>كيف تربط شركة؟</h3>
+          <div class="guide">
+            <p><b>بوابة الوكلاء:</b> تطلب من الشركة حساب وكيل، تشحن رصيداً، وتصدر التذكرة من موقعها. أضفها هنا مع رابط البوابة وعملة الحساب.</p>
+            <p><b>وكيل أو موزّع:</b> حساب واحد عند موزّع يبيع لك تذاكر عدة شركات. أضفه بنوع «وكيل أو موزّع».</p>
+            <p><b>ربط مباشر Duffel:</b> الأسعار تظهر للزبون تلقائياً بعد إضافة المفتاح وتفعيل الأسعار الحقيقية.</p>
+            <p><b>نظام GDS:</b> مثل Amadeus أو Sabre أو Travelport، بعقد مع المزوّد. سجّله هنا للحسابات، والأسعار لا تُجلب منه تلقائياً.</p>
+          </div>
+          <h3 style="margin-top:14px">دورة الحساب</h3>
+          <ol class="guide"><li>سجّل رصيدك عند الشركة كـ«إيداع رصيد».</li><li>عند وصول حجز، افتحه واشترِ التذكرة من بوابة الشركة.</li><li>في الحجز نفسه، سجّل «التكلفة على الوكالة»: ينقص الرصيد ويظهر ربحك.</li><li>ارفع التذكرة PDF وغيّر الحالة إلى «تم الإصدار».</li></ol>
+        </div>
+      </div>
     </section>
 
     <section id="view-support" hidden>
@@ -439,6 +483,7 @@ nav .count { background: var(--red); color: #fff; border-radius: 20px; font-size
 
 <div class="overlay" id="overlay" hidden><aside class="drawer" id="drawer"></aside></div>
 <div class="overlay" id="tourOverlay" hidden><aside class="drawer wide" id="tourDrawer"></aside></div>
+<div class="overlay" id="supOverlay" hidden><aside class="drawer wide" id="supDrawer"></aside></div>
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -473,6 +518,20 @@ const ERRORS = {
   'tour days are required': 'اكتب عدد الأيام (من 1 إلى 60)',
   'tour price is required': 'اكتب سعر البالغ (1,000 د.ع فما فوق)',
   'invalid departure': 'أكمل تاريخ كل موعد وعدد مقاعده',
+  'company name is required': 'اكتب اسم الشركة',
+  'invalid airline code': 'رمز الشركة حرفان إنكليزيان أو رقم، مثل TK أو G9',
+  'invalid portal link': 'رابط البوابة يجب أن يبدأ بـ https://',
+  'currency has no rate': 'أضف سعر صرف هذه العملة من الإعدادات أولاً',
+  'invalid amount': 'اكتب مبلغاً أكبر من صفر',
+  'invalid markup': 'نسبة الربح بين 0 و50',
+  'choose the company': 'اختر شركة فعّالة',
+  'company has movements': 'للشركة حركات مالية، يمكن إيقافها لا حذفها',
+  'currency is in use': 'لا يمكن تغيير العملة بعد تسجيل حركات',
+  'airline already added': 'هذه الشركة مضافة من قبل',
+  'invalid duffel key': 'المفتاح غير صحيح، يبدأ بـ duffel_live_ أو duffel_test_',
+  'duffel refused the key': 'رفض Duffel هذا المفتاح',
+  'duffel is not reachable': 'تعذّر الاتصال بـ Duffel، حاول بعد قليل',
+  'duffel key is not set': 'لم يُضف مفتاح بعد',
   'not a photo': 'الملف ليس صورة',
   'photo is too large': 'حجم الصورة كبير جداً',
   'not a pdf': 'الملف ليس PDF',
@@ -499,7 +558,10 @@ const api = async (...a) => (await call(...a)).json();
 function logout(expired) {
   if (!expired && token) call('/logout', 'POST').catch(() => {});
   token = ''; me = null; sessionStorage.removeItem('jg_admin_token');
-  $('shell').hidden = true; $('login').hidden = false; $('overlay').hidden = true; $('tourOverlay').hidden = true;
+  $('shell').hidden = true; $('login').hidden = false; $('overlay').hidden = true; $('tourOverlay').hidden = true; $('supOverlay').hidden = true;
+  // The next person to sign in here must not see what this one had open.
+  sup = { suppliers: [] }; supOpen = null; costList = []; $('suppliers').innerHTML = ''; $('supDrawer').innerHTML = ''; $('drawer').innerHTML = ''; openId = null;
+  document.querySelector('[data-view="bookings"]').click();
 }
 
 async function start() {
@@ -521,7 +583,9 @@ async function load() {
   }
   seen = ids;
   render();
-  if (openId && !$('overlay').hidden) openDrawer(openId);
+  // Do not redraw over something being typed.
+  const typing = [...$('drawer').querySelectorAll('input, textarea')].some((x) => x === document.activeElement || x.value !== x.defaultValue);
+  if (openId && !$('overlay').hidden && !typing) openDrawer(openId);
 }
 
 // A new booking while the panel is open: a toast, the tab title, a short
@@ -622,6 +686,7 @@ function openDrawer(id) {
       ${b.ticket ? '<button class="btn ghost small" data-act="ticket-view">عرض</button><button class="btn ghost small" data-act="ticket-del">حذف</button>' : ''}
       <label class="btn small" style="margin:0;color:#fff;cursor:pointer">${b.ticket ? 'استبدال' : 'رفع PDF'}<input type="file" accept="application/pdf" id="ticketFile" hidden></label>
     </div>
+    <div class="fare" id="costs"><b>التكلفة على الوكالة</b><p class="hint">جارٍ التحميل…</p></div>
     <label>حالة الحجز</label>
     <div class="setstatus">${Object.entries(STATUS).map(([k, v]) => `<button data-status="${k}" class="${k === b.status ? 'on' : ''}">${v}</button>`).join('')}</div>
     <label for="note">ملاحظة داخلية (لا تظهر للزبون)</label>
@@ -633,6 +698,7 @@ function openDrawer(id) {
       <button class="btn ghost" data-act="invoice">الفاتورة</button>
     </div>`;
   $('overlay').hidden = false;
+  drawCosts(id).catch(() => { if (openId === id && $('costs')) $('costs').hidden = true; });
 }
 
 async function patch(body, done) {
@@ -884,9 +950,9 @@ async function loadSettings() {
   if (s.wa_error) $('msg91State').textContent += ' ⚠️ آخر محاولة إرسال واتساب فشلت (' + new Date(s.wa_error.at).toLocaleString('ar-IQ') + '): ' + s.wa_error.error;
   $('msg91Clear').hidden = !s.secrets.msg91_saved; $('st-wa-lang').value = s.wa_lang || 'ar';
   $('st-tg').value = s.telegram_chat_id; $('st-wa-otp').value = s.wa_otp_template; $('st-wa-upd').value = s.wa_update_template;
-  $('secrets').innerHTML = [['duffel', 'DUFFEL_TOKEN — أسعار الطيران الحقيقية'], ['telegram', 'TELEGRAM_BOT_TOKEN — إشعارات الموظفين'], ['msg91', 'MSG91_AUTH_KEY — واتساب عبر MSG91 (رمز الدخول ورسائل الزبون)'], ['whatsapp', 'WHATSAPP_TOKEN و WHATSAPP_PHONE_ID — واتساب مباشر من Meta (بديل MSG91)']]
+  $('secrets').innerHTML = [['duffel', 'مفتاح Duffel — أسعار الطيران الحقيقية (من صفحة الشركات)'], ['telegram', 'TELEGRAM_BOT_TOKEN — إشعارات الموظفين'], ['msg91', 'MSG91_AUTH_KEY — واتساب عبر MSG91 (رمز الدخول ورسائل الزبون)'], ['whatsapp', 'WHATSAPP_TOKEN و WHATSAPP_PHONE_ID — واتساب مباشر من Meta (بديل MSG91)']]
     .map(([k, l]) => `<div class="secret"><span class="dot ${s.secrets[k] ? 'on' : ''}"></span><span class="num">${l}</span><span style="color:var(--muted)">${s.secrets[k] ? 'مضبوط' : 'غير مضبوط'}</span></div>`).join('');
-  if (priceSource === 'live' && !s.secrets.duffel) toast('الأسعار الحقيقية لن تعمل قبل ضبط DUFFEL_TOKEN');
+  if (priceSource === 'live' && !s.secrets.duffel) toast('الأسعار الحقيقية لن تعمل قبل إضافة مفتاح Duffel من صفحة الشركات');
 }
 $('tgTest').onclick = () => api('/telegram/test', 'POST').then(() => toast('أُرسلت رسالة تجربة')).catch((e) => toast(e.message));
 $('addCode').onclick = () => codeRow();
@@ -926,9 +992,9 @@ document.querySelector('nav').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const v = b.dataset.view;
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-  for (const name of ['bookings', 'tours', 'support', 'reports', 'staff', 'audit', 'settings']) $('view-' + name).hidden = name !== v;
+  for (const name of ['bookings', 'tours', 'suppliers', 'support', 'reports', 'staff', 'audit', 'settings']) $('view-' + name).hidden = name !== v;
   view = v;
-  const show = { tours: loadTours, settings: loadSettings, staff: loadStaff, audit: () => loadAudit(false), support: loadChats, reports: loadReports }[v];
+  const show = { tours: loadTours, suppliers: loadSuppliers, settings: loadSettings, staff: loadStaff, audit: () => loadAudit(false), support: loadChats, reports: loadReports }[v];
   if (show) show().catch((err) => toast(err.message));
 };
 
@@ -1100,6 +1166,201 @@ $('tourDrawer').addEventListener('click', async (e) => {
   }
 });
 
+// --------------------------------------------------- companies and accounts
+const SKIND = { airline: 'شركة طيران', agency: 'وكيل أو موزّع', hotel: 'فنادق', other: 'أخرى' };
+const SLINK = { portal: 'بوابة الوكلاء', duffel: 'ربط مباشر (Duffel)', gds: 'نظام GDS', contact: 'هاتف أو واتساب' };
+const MOVE = { deposit: 'إيداع رصيد', ticket: 'شراء تذكرة', refund: 'استرجاع', fee: 'رسوم', commission: 'عمولة لنا' };
+const AIRLINES = [['IA', 'الخطوط الجوية العراقية', 'Iraqi Airways'], ['TK', 'الخطوط التركية', 'Turkish Airlines'], ['PC', 'بيغاسوس', 'Pegasus'], ['QR', 'الخطوط القطرية', 'Qatar Airways'], ['EK', 'طيران الإمارات', 'Emirates'], ['FZ', 'فلاي دبي', 'flydubai'], ['EY', 'الاتحاد للطيران', 'Etihad Airways'], ['G9', 'العربية للطيران', 'Air Arabia'], ['RJ', 'الملكية الأردنية', 'Royal Jordanian'], ['ME', 'طيران الشرق الأوسط', 'Middle East Airlines'], ['MS', 'مصر للطيران', 'EgyptAir'], ['KU', 'الخطوط الكويتية', 'Kuwait Airways'], ['J9', 'طيران الجزيرة', 'Jazeera Airways'], ['GF', 'طيران الخليج', 'Gulf Air'], ['SV', 'الخطوط السعودية', 'Saudia'], ['LH', 'لوفتهانزا', 'Lufthansa']];
+let sup = { suppliers: [] }, supOpen = null;
+const cash = (n, cur) => `<span class="num">${n < 0 ? '-' : ''}${Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}</span> ${cur === 'IQD' ? 'د.ع' : esc(cur)}`;
+const webUrl = (u) => (/^https?:\/\//i.test(u || '') ? esc(u) : '');
+
+async function loadSuppliers() {
+  sup = await api('/suppliers');
+  const on = sup.suppliers.filter((s) => s.active);
+  $('sp-count').textContent = on.length;
+  $('sp-low').textContent = on.filter((s) => s.low).length;
+  const totals = {};
+  for (const s of sup.suppliers) if (s.balance) totals[s.currency] = (totals[s.currency] || 0) + s.balance;
+  $('sp-total').innerHTML = Object.entries(totals).map(([c, n]) => cash(n, c)).join('<br>') || '0';
+  $('sp-profit').textContent = money(sup.profit);
+  $('sp-profit-n').textContent = `من ${sup.profit_count} حجز مسجّلة تكلفته`;
+  $('suppliersEmpty').hidden = sup.suppliers.length > 0;
+  $('suppliers').innerHTML = sup.suppliers.map((s) => `<div class="card tour ${s.active ? '' : 'off'}" data-id="${esc(s.id)}"><div class="in">
+      <div class="suphead"><span class="code num">${esc(s.code || s.name.slice(0, 2))}</span><div><h3>${esc(s.name)}</h3><div class="sub">${SKIND[s.kind]} · ${SLINK[s.link]}${s.active ? '' : ' · موقوفة'}</div></div></div>
+      <div class="dep ${s.low ? 'over' : ''}"><span>الرصيد${s.low ? ' (منخفض)' : ''}</span><b>${cash(s.balance, s.currency)}</b></div>
+      <div class="dep"><span>مشتريات هذا الشهر</span><b>${cash(s.month, s.currency)}</b></div>
+      ${s.hidden || s.markup !== null ? `<div class="sub">${s.hidden ? 'مخفية من البحث الحقيقي' : `نسبة ربح خاصة ${s.markup}%`}</div>` : ''}
+      <div class="actions"><button class="btn small" data-p="account">كشف الحساب</button><button class="btn ghost small" data-p="edit">تعديل</button>
+        ${webUrl(s.portal) ? `<a class="btn ghost small" target="_blank" rel="noopener noreferrer" href="${webUrl(s.portal)}">فتح البوابة</a>` : ''}
+        <button class="btn ghost small" data-p="toggle">${s.active ? 'إيقاف' : 'تفعيل'}</button></div>
+    </div></div>`).join('');
+  drawDuffel();
+}
+
+function drawDuffel() {
+  const d = sup.duffel;
+  $('dfState').innerHTML = `<div class="secret"><span class="dot ${d.set ? 'on' : ''}"></span><span>المفتاح: ${d.set ? (d.test ? 'محفوظ، وهو مفتاح تجريبي' : 'محفوظ') : 'غير مضاف'}</span></div>
+    <div class="secret"><span class="dot ${d.set && d.live ? 'on' : ''}"></span><span>الأسعار الظاهرة للزبون: ${d.set && d.live ? 'حقيقية من Duffel' : 'تجريبية من التطبيق'}</span></div>
+    ${d.test && d.live ? '<p class="warn">المفتاح تجريبي والأسعار الحقيقية مفعّلة: الزبائن يشاهدون رحلات وهمية. بدّل المفتاح أو أرجع الأسعار إلى «تجريبية» من الإعدادات.</p>' : ''}`;
+  $('dfTest').hidden = !d.set; $('dfClear').hidden = !d.saved; $('dfKey').value = '';
+}
+$('dfSave').onclick = async (e) => {
+  if (!$('dfKey').value.trim()) return toast('الصق المفتاح أولاً');
+  e.target.disabled = true;
+  try { const r = await api('/duffel', 'PUT', { key: $('dfKey').value.trim() }); await loadSuppliers(); toast(r.test ? 'المفتاح يعمل، لكنه تجريبي' : 'المفتاح يعمل وتم حفظه'); } catch (err) { toast(err.message); }
+  e.target.disabled = false;
+};
+$('dfTest').onclick = () => api('/duffel/test', 'POST').then(() => toast('الربط يعمل ✓')).catch((e) => toast(e.message));
+$('dfClear').onclick = () => { if (confirm('حذف مفتاح Duffel؟ يعود التطبيق إلى الأسعار التجريبية.')) api('/duffel', 'DELETE').then(loadSuppliers).then(() => toast('تم حذف المفتاح')).catch((e) => toast(e.message)); };
+
+$('supNew').onclick = () => editSupplier(null);
+$('suppliers').onclick = async (e) => {
+  const act = e.target.closest('[data-p]')?.dataset.p; if (!act) return;
+  const s = sup.suppliers.find((x) => x.id === e.target.closest('.tour').dataset.id);
+  try {
+    if (act === 'edit') editSupplier(s);
+    if (act === 'account') await showAccount(s);
+    if (act === 'toggle') { await api('/suppliers/' + s.id, 'PATCH', { active: !s.active }); await loadSuppliers(); toast(s.active ? 'أُوقفت الشركة' : 'أصبحت فعّالة'); }
+  } catch (err) { toast(err.message); }
+};
+
+const options = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('');
+const supHead = (t, sub) => `<div class="head"><div><h2>${esc(t)}</h2><div class="hint">${sub}</div></div><button class="x" data-g="close" aria-label="إغلاق">×</button></div>`;
+
+function editSupplier(s) {
+  const v = s || { kind: 'airline', link: 'portal', currency: 'USD', markup: null };
+  const f = (id, label, val, attr = '') => `<div class="field"><label for="pf-${id}">${label}</label><input id="pf-${id}" value="${esc(val ?? '')}" ${attr}></div>`;
+  const added = new Set(sup.suppliers.map((x) => x.code));
+  supOpen = s;
+  $('supDrawer').innerHTML = `${supHead(s ? 'تعديل ' + s.name : 'إضافة شركة', 'بيانات داخلية لا تظهر للزبون')}
+    ${s ? '' : `<div class="field"><label for="pf-pick">اختر شركة طيران معروفة، أو املأ البيانات بنفسك</label><select id="pf-pick"><option value="">— اختر —</option>${AIRLINES.filter((a) => !added.has(a[0])).map((a) => `<option value="${a[0]}">${a[1]} (${a[0]})</option>`).join('')}</select></div>`}
+    <div class="grid2">
+      <div class="field"><label for="pf-kind">النوع</label><select id="pf-kind">${options(SKIND, v.kind)}</select></div>
+      ${f('code', 'رمز الشركة IATA (حرفان)', v.code, 'class="num" maxlength="2" placeholder="TK"')}
+      ${f('name', 'الاسم بالعربي', v.name)}${f('name_en', 'الاسم بالإنكليزي', v.name_en, 'class="num"')}
+    </div>
+    <h4>طريقة الربط والحساب</h4>
+    <div class="grid2">
+      <div class="field"><label for="pf-link">كيف تشتري منها؟</label><select id="pf-link">${options(SLINK, v.link)}</select></div>
+      ${f('portal', 'رابط بوابة الوكلاء', v.portal, 'class="num" type="url" placeholder="https://"')}
+      ${f('account', 'اسم المستخدم في البوابة', v.account, 'class="num" autocomplete="off"')}${f('agency_no', 'رقم الوكالة أو IATA', v.agency_no, 'class="num"')}
+      ${f('contact', 'اسم مسؤول الحساب', v.contact)}${f('phone', 'هاتفه', v.phone, 'class="num"')}
+    </div>
+    ${f('email', 'البريد الإلكتروني', v.email, 'class="num" type="email"')}
+    <p class="hint">لا تكتب كلمة مرور البوابة هنا. احفظها في برنامج كلمات مرور.</p>
+    <h4>الحساب المالي</h4>
+    <div class="grid2">
+      <div class="field"><label for="pf-currency">عملة الحساب</label><select id="pf-currency" ${s?.moves ? 'disabled' : ''}>${['IQD', ...Object.keys(sup.fx)].map((c) => `<option ${c === v.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+      ${f('credit', 'سقف الدَّين المسموح (0 = دفع مسبق)', v.credit || 0, 'class="num" type="number" min="0" step="any"')}
+      ${f('alert', 'نبّهني إذا المتاح أقل من', v.alert || 0, 'class="num" type="number" min="0" step="any"')}
+    </div>
+    <div id="pf-live"><h4>في نتائج البحث الحقيقية (Duffel)</h4>
+      <div class="grid2">${f('markup', 'نسبة ربح خاصة % (فارغ = النسبة العامة)', v.markup, 'class="num" type="number" min="0" max="50" step="0.5"')}
+      <div class="field"><label for="pf-hidden">الظهور للزبون</label><select id="pf-hidden"><option value="">تظهر</option><option value="1" ${v.hidden ? 'selected' : ''}>مخفية</option></select></div></div></div>
+    <div class="field"><label for="pf-note">ملاحظات</label><textarea id="pf-note" rows="2">${esc(v.note)}</textarea></div>
+    <div class="err" id="pf-err"></div>
+    <div class="actions"><button class="btn" data-g="save">حفظ</button>${s && !s.moves ? '<button class="btn ghost" data-g="delete">حذف الشركة</button>' : ''}</div>`;
+  syncKind(); $('supOverlay').hidden = false;
+}
+function syncKind() {
+  const air = $('pf-kind').value === 'airline';
+  $('pf-live').hidden = !air; $('pf-code').closest('.field').hidden = !air;
+}
+
+const baghdadDay = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+async function showAccount(s) {
+  const r = await api(`/suppliers/${s.id}/moves`);
+  supOpen = { ...s, list: r.moves, balance: r.balance };
+  $('supDrawer').innerHTML = `${supHead('كشف حساب ' + s.name, s.credit ? `سقف الدَّين ${cash(s.credit, s.currency)}` : 'دفع مسبق')}
+    <div class="stats two"><div class="stat hot"><span>الرصيد الحالي</span><b>${cash(r.balance, s.currency)}</b></div><div class="stat"><span>المتاح للشراء</span><b>${cash(r.balance + s.credit, s.currency)}</b></div></div>
+    <h4>إضافة حركة</h4>
+    <div class="grid2">
+      <div class="field"><label for="mv-kind">النوع</label><select id="mv-kind">${options(MOVE, 'deposit')}</select></div>
+      <div class="field"><label for="mv-amount">المبلغ (${esc(s.currency)})</label><input id="mv-amount" class="num" type="number" min="0" step="any"></div>
+      <div class="field"><label for="mv-day">التاريخ</label><input id="mv-day" class="num" type="date" value="${baghdadDay()}"></div>
+      <div class="field"><label for="mv-ref">رقم الوصل أو التذكرة</label><input id="mv-ref" class="num"></div>
+    </div>
+    <div class="field"><label for="mv-note">ملاحظة</label><input id="mv-note"></div>
+    <p class="hint">تكلفة تذكرة زبون تُسجَّل من داخل حجزه، حتى يُحسب الربح.</p>
+    <div class="actions"><button class="btn" data-g="move">إضافة</button>${r.moves.length ? '<button class="btn ghost" data-g="csv">تصدير CSV</button>' : ''}</div>
+    <h4>الحركات</h4>
+    ${r.moves.length ? `<div class="moves">${r.moves.map((m) => `<div><span class="num hint">${isoDay(m.day)}</span><div><b>${MOVE[m.kind]}</b>${m.booking_id ? ` · <span class="ref num">${esc(m.booking_id)}</span>` : ''}<div class="hint">${[m.ref && `<span class="num">${esc(m.ref)}</span>`, esc(m.note), esc(m.by)].filter(Boolean).join(' · ')}</div></div><b class="${m.sign > 0 ? 'up' : 'down'}">${cash(m.amount * m.sign, m.currency)}</b><button class="x" data-g="undo" data-id="${m.id}" aria-label="حذف الحركة">×</button></div>`).join('')}</div>` : '<p class="hint">لا توجد حركات. ابدأ بإضافة رصيدك الحالي كإيداع.</p>'}`;
+  $('supOverlay').hidden = false;
+}
+function accountCsv(s) {
+  const cell = (v) => { const t = String(v ?? ''); return `"${(typeof v === 'string' && /^[=+\-@]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; };
+  const rows = [['التاريخ', 'النوع', 'المبلغ', 'العملة', 'القيمة بالدينار', 'الحجز', 'المرجع', 'ملاحظة', 'الموظف'],
+    ...s.list.map((m) => [m.day, MOVE[m.kind], m.amount * m.sign, m.currency, m.iqd * m.sign, m.booking_id, m.ref, m.note, m.by])];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = `account-${s.code || s.id}.csv`; a.click(); URL.revokeObjectURL(a.href);
+}
+const closeSup = () => { $('supOverlay').hidden = true; supOpen = null; };
+$('supOverlay').onclick = async (e) => {
+  if (e.target === $('supOverlay') && !$('pf-kind')) return closeSup();
+  const b = e.target.closest('[data-g]'); if (!b) return;
+  const act = b.dataset.g, s = supOpen;
+  if (act === 'close') return closeSup();
+  if (act === 'csv') return accountCsv(s);
+  b.disabled = true;
+  try {
+    if (act === 'save') {
+      const body = {};
+      for (const k of ['kind', 'code', 'name', 'name_en', 'link', 'portal', 'account', 'agency_no', 'contact', 'phone', 'email', 'currency', 'credit', 'alert', 'markup', 'note']) body[k] = $('pf-' + k).value.trim();
+      body.hidden = $('pf-hidden').value === '1';
+      await api('/suppliers' + (s ? '/' + s.id : ''), s ? 'PUT' : 'POST', body);
+      closeSup(); await loadSuppliers(); toast('تم الحفظ');
+    }
+    if (act === 'delete' && confirm('حذف الشركة نهائياً؟')) { await api('/suppliers/' + s.id, 'DELETE'); closeSup(); await loadSuppliers(); toast('تم حذف الشركة'); }
+    if (act === 'move') {
+      await api(`/suppliers/${s.id}/moves`, 'POST', { kind: $('mv-kind').value, amount: $('mv-amount').value, day: $('mv-day').value, ref: $('mv-ref').value, note: $('mv-note').value });
+      await showAccount(s); await loadSuppliers(); toast('تمت إضافة الحركة');
+    }
+    if (act === 'undo' && confirm('حذف هذه الحركة؟ يتغيّر الرصيد ويبقى الحذف في سجل التغييرات.')) { await api(`/suppliers/${s.id}/moves/${b.dataset.id}`, 'DELETE'); await showAccount(s); await loadSuppliers(); }
+  } catch (err) { if ($('pf-err')) $('pf-err').textContent = err.message; else toast(err.message); }
+  b.disabled = false;
+};
+$('supDrawer').addEventListener('change', (e) => {
+  if (e.target.id === 'pf-kind') syncKind();
+  const a = e.target.id === 'pf-pick' && AIRLINES.find((x) => x[0] === e.target.value);
+  if (a) { $('pf-kind').value = 'airline'; $('pf-code').value = a[0]; $('pf-name').value = a[1]; $('pf-name_en').value = a[2]; syncKind(); }
+});
+
+// ---- what a booking cost, inside its drawer
+let costList = [];
+async function drawCosts(id, result) {
+  const [r, l] = await Promise.all([result || api(`/bookings/${id}/costs`), api('/suppliers')]);
+  if (openId !== id || !$('costs')) return;
+  costList = l.suppliers.filter((s) => s.active !== false);
+  const code = bookings.find((x) => x.id === id)?.extra?.segments?.[0]?.airline;
+  $('costs').innerHTML = `<b>التكلفة على الوكالة</b>
+    ${r.moves.map((m) => `<p>${MOVE[m.kind]} · ${esc(m.supplier)}${m.ref ? ` · <span class="num">${esc(m.ref)}</span>` : ''} · <b>${cash(m.amount, m.currency)}</b></p>`).join('')}
+    ${r.profit !== undefined && r.profit !== null ? `<p>التكلفة <b>${cash(r.cost, 'IQD')}</b> · الربح <b class="${r.profit < 0 ? 'down' : 'up'}">${cash(r.profit, 'IQD')}</b></p>` : ''}
+    ${costList.length ? `<div class="grid2" style="margin-top:8px">
+      <select id="co-sup" aria-label="الشركة"><option value="">— من أي شركة؟ —</option>${costList.map((s) => `<option value="${esc(s.id)}" ${s.code && s.code === code ? 'selected' : ''}>${esc(s.name)} (${esc(s.currency)})</option>`).join('')}</select>
+      <select id="co-kind" aria-label="النوع">${options({ ticket: 'شراء', fee: 'رسوم', refund: 'استرجاع من الشركة' }, 'ticket')}</select>
+      <input id="co-amount" class="num" type="number" min="0" step="any" placeholder="المبلغ بعملة الشركة" aria-label="المبلغ">
+      <input id="co-ref" class="num" placeholder="رقم الحجز PNR" aria-label="رقم الحجز PNR"></div>
+      <div class="actions"><button class="btn small" id="co-add">تسجيل التكلفة</button><a class="btn ghost small" id="co-portal" target="_blank" rel="noopener noreferrer" hidden>فتح بوابة الشركة</a></div>`
+      : '<p class="hint">أضف شركاتك من صفحة «الشركات» حتى تسجّل التكلفة وتعرف الربح.</p>'}`;
+  portalLink();
+}
+function portalLink() {
+  const s = costList.find((x) => x.id === $('co-sup')?.value), a = $('co-portal'); if (!a) return;
+  a.hidden = !webUrl(s?.portal); if (!a.hidden) a.href = s.portal;
+}
+$('drawer').addEventListener('change', (e) => { if (e.target.id === 'co-sup') portalLink(); });
+$('drawer').addEventListener('click', async (e) => {
+  if (e.target.id !== 'co-add') return;
+  if (!$('co-sup').value) return toast('اختر الشركة');
+  const id = openId; e.target.disabled = true;
+  try {
+    const r = await api(`/bookings/${id}/costs`, 'POST', { supplier: $('co-sup').value, kind: $('co-kind').value, amount: $('co-amount').value, ref: $('co-ref').value });
+    await drawCosts(id, r); toast('تم تسجيل التكلفة');
+  } catch (err) { toast(err.message); e.target.disabled = false; }
+});
+
 // ------------------------------------------------------------------- staff
 const ROLE = { owner: 'مالك', agent: 'موظف حجوزات' };
 let staff = [];
@@ -1145,7 +1406,7 @@ $('staffForm').onsubmit = async (e) => {
 const ACTION = {
   login: 'تسجيل دخول', status: 'تغيير الحالة', note: 'ملاحظة', ticket: 'رفع تذكرة', ticket_delete: 'حذف تذكرة',
   staff_add: 'إضافة موظف', staff_edit: 'تعديل موظف', settings: 'تعديل الإعدادات',
-  tracking: 'تحديث حالة الرحلة', tour: 'تعديل رحلة', tour_add: 'إضافة رحلة', tour_delete: 'حذف رحلة', support_reply: 'رد على الدعم', support_close: 'إغلاق محادثة', support_open: 'إعادة فتح محادثة',
+  tracking: 'تحديث حالة الرحلة', tour: 'تعديل رحلة', tour_add: 'إضافة رحلة', tour_delete: 'حذف رحلة', supplier: 'تعديل شركة', supplier_add: 'إضافة شركة', supplier_delete: 'حذف شركة', supplier_move: 'حركة حساب', supplier_move_delete: 'حذف حركة حساب', support_reply: 'رد على الدعم', support_close: 'إغلاق محادثة', support_open: 'إعادة فتح محادثة',
 };
 let audit = [];
 async function loadAudit(more) {

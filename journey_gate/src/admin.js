@@ -7,6 +7,8 @@ import { notifyCustomer, telegram, trackingText } from './notify.js';
 import { adminSupport } from './support.js';
 import { reports } from './reports.js';
 import { adminTours } from './tours.js';
+import { adminSuppliers } from './suppliers.js';
+import { duffelKey } from './flights.js';
 import { json, fail, str, now, randomHex, sha256, sameSecret, hashPassword, checkPassword, normPhone, allow, bearer } from './util.js';
 
 const FLIGHT_STATES = ['on_time', 'delayed', 'boarding', 'departed', 'landed', 'canceled', 'changed'];
@@ -109,6 +111,10 @@ export async function adminApi(request, env, ctx, path, url) {
   }
   if (path.startsWith('/support')) {
     const r = await adminSupport(request, env, path, url, body, me, log);
+    if (r) return r;
+  }
+  {
+    const r = await adminSuppliers(request, env, path, body, me, log);
     if (r) return r;
   }
   if (path === '/tours' || path.startsWith('/tours/')) {
@@ -242,7 +248,7 @@ export async function adminApi(request, env, ctx, path, url) {
       ...s,
       // Which secrets are set on the server; their values are never sent.
       secrets: {
-        duffel: !!env.DUFFEL_TOKEN, telegram: !!env.TELEGRAM_BOT_TOKEN,
+        duffel: !!duffelKey(env, s), telegram: !!env.TELEGRAM_BOT_TOKEN,
         whatsapp: !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID),
         msg91: !!(env.MSG91_AUTH_KEY || s.keys.msg91),
         msg91_saved: !!s.keys.msg91,
